@@ -29,10 +29,19 @@
     ['authState', 'login', 'createPassword', 'changePassword', 'logout', 'api'].forEach(function (fn) {
       o[fn] = function () {
         var args = [].slice.call(arguments);
-        fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }), redirect: 'follow' })
-          .then(function (r) { if (!r.ok) throw new Error('Server error ' + r.status); return r.json(); })
-          .then(function (j) { if (j.ok) { ok && ok(j.r); } else { bad && bad(new Error(j.e)); } })
-          .catch(function (e) { bad && bad(/Failed to fetch|NetworkError|Load failed/i.test(String(e)) ? new Error('Can\u2019t reach the server. Check your connection.') : e); });
+        /* reads are safe to retry once if the request stalls or drops */
+        var tries = (fn === 'authState' || (fn === 'api' && args[1] === 'getAll')) ? 2 : 1;
+        (function go() {
+          var ctl = window.AbortController ? new AbortController() : null, tm = ctl && setTimeout(function () { ctl.abort(); }, 25000);
+          fetch(API, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }), redirect: 'follow', signal: ctl && ctl.signal })
+            .then(function (r) { if (!r.ok) throw new Error('Server error ' + r.status); return r.json(); })
+            .then(function (j) { clearTimeout(tm); if (j.ok) { ok && ok(j.r); } else { bad && bad(new Error(j.e)); } })
+            .catch(function (e) {
+              clearTimeout(tm);
+              if (--tries > 0) return go();
+              bad && bad(/abort|Failed to fetch|NetworkError|Load failed/i.test(String(e)) ? new Error('Can\u2019t reach the server. Check your connection.') : e);
+            });
+        })();
       };
     });
     return o;

@@ -1,0 +1,853 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DTR · J. L. Padilla</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1c1b19" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="DTR">
+<link rel="icon" href="icons/logo.svg" type="image/svg+xml">
+<link rel="icon" href="icons/icon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>
+/* Talks to the Apps Script backend the same way google.script.run did, but over fetch.
+ * Body is text/plain so the browser skips the CORS preflight Apps Script can't answer. */
+(function () {
+  var API = 'https://script.google.com/macros/s/AKfycbzNoG2XObO3qGAKRQlQ9-zhMgXpPO1lN9zbTZL8objo7nVgJJgxkWCcWuTLAcJ1jSZv/exec';
+  function runner(ok, bad) {
+    var o = { withSuccessHandler: function (f) { return runner(f, bad); },
+              withFailureHandler: function (f) { return runner(ok, f); } };
+    ['authState', 'login', 'createPassword', 'changePassword', 'logout', 'api'].forEach(function (fn) {
+      o[fn] = function () {
+        var args = [].slice.call(arguments);
+        fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ fn: fn, args: args }), redirect: 'follow' })
+          .then(function (r) { if (!r.ok) throw new Error('Server error ' + r.status); return r.json(); })
+          .then(function (j) { if (j.ok) { ok && ok(j.r); } else { bad && bad(new Error(j.e)); } })
+          .catch(function (e) { bad && bad(/Failed to fetch|NetworkError|Load failed/i.test(String(e)) ? new Error('Can\u2019t reach the server. Check your connection.') : e); });
+      };
+    });
+    return o;
+  }
+  window.google = { script: { run: runner(null, null) } };
+})();
+</script>
+</head>
+<body>
+<script>(function(){var t=null;try{t=localStorage.getItem("dtr-theme")}catch(e){}if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t)})();</script>
+<div class="wrap">
+  <header class="mast">
+    <div class="mark"><img class="logo" src="icons/logo.svg" alt="" width="22" height="22"><span class="mk"><span class="mk-full">Daily Time Record</span><span class="mk-short">DTR</span></span><span>J. L. Padilla</span></div>
+    <div class="tools">
+      <span class="save" id="save">Loading…</span>
+      <button class="ib" id="openSettings" type="button">Settings</button>
+      <div class="yearnav"><button class="ib" id="yPrev" type="button" aria-label="Previous year">‹</button><span id="yLbl"></span><button class="ib" id="yNext" type="button" aria-label="Next year">›</button></div>
+    </div>
+  </header>
+
+  <div id="app" style="display:grid;gap:16px;min-width:0"><div class="loading">Opening your records…</div></div>
+</div>
+
+<template id="tpl">
+  <h1 class="hero" id="hero"></h1>
+  <section class="band" aria-label="Totals">
+    <div class="owe"><div class="l">Pending <button type="button" class="why" data-why="owe" aria-label="How is this worked out?" title="How is this worked out?">?</button></div><div class="v" id="kRecv"></div><div class="s" id="kRecvN"></div></div>
+    <div><div class="l"><span id="kYrL"></span> <button type="button" class="why" data-why="yr" aria-label="How is this worked out?" title="How is this worked out?">?</button></div><div class="v" id="kYr"></div><div class="s" id="kYrN"></div></div>
+    <div><div class="l">Average take-home <button type="button" class="why" data-why="avg" aria-label="How is this worked out?" title="How is this worked out?">?</button></div><div class="v" id="kAvg"></div><div class="s" id="kAvgN"></div></div>
+  </section>
+
+  <section class="year" id="year" aria-label="Months of the year"></section>
+
+  <div class="main">
+    <section class="cal" aria-label="Calendar">
+      <div class="calbar">
+        <h2 id="mLbl"></h2>
+        <div class="nav"><button class="ib" id="mPrev" type="button" aria-label="Previous month">‹</button><button class="ib" id="mNext" type="button" aria-label="Next month">›</button></div>
+      </div>
+      <div class="pens" id="pens" role="toolbar" aria-label="Marking pen"></div>
+      <div class="dows"><span>S</span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span></div>
+      <div class="days" id="days"></div>
+      <div class="key">
+        <span><i class="chip" style="background:var(--hl-paid)"></i>Paid</span>
+        <span><i class="chip" style="background:var(--hl-unpaid)"></i>Unpaid</span>
+        <span><i class="chip" style="background:var(--hl-absent)"></i>Absent</span>
+        <span><i class="chip" style="background:var(--hl-half)"></i>Half day</span>
+        <span><i class="chip" style="background:var(--hl-hol)"></i>Holiday</span>
+        <span><i class="chip" style="background:var(--pen);height:3px"></i>Overtime</span>
+        <span><i class="chip" style="border:2px solid var(--green);border-radius:50%;width:12px;height:12px"></i>Pay day</span>
+        <span><i class="chip" style="border:2px solid var(--cyan);border-radius:50%;width:12px;height:12px"></i>OT pay day</span>
+      </div>
+      <p class="hint" id="hint"></p>
+      <div class="calacts">
+        <button class="ib" id="fill" type="button">Mark untagged weekdays to date as worked</button>
+      </div>
+      <div class="dayed" id="dayed" hidden>
+        <div style="display:flex;justify-content:space-between;align-items:center"><h3 id="dTitle"></h3><button class="ib" id="dClose" type="button">Done</button></div>
+        <div class="opts" id="oA"></div>
+        <div class="opts" id="oO"></div>
+        <div class="opts" id="oH"><span class="lab">OT hours</span><input id="dHrs" type="number" min="0" step="0.5" inputmode="decimal" style="max-width:90px"></div>
+        <div class="opts" id="oP"></div>
+        <div class="opts"><span class="lab">Note</span><input id="dNote" type="text" placeholder="site visit, leave, holiday…"></div>
+      </div>
+    </section>
+
+    <section class="slip" aria-label="Payslip">
+      <div class="hd"><div><b id="sTitle"></b><span id="sSub"></span></div><div class="stamp none" id="stamp"></div></div>
+      <div class="cols">
+        <div><div class="ch">Earnings</div><div id="earn"></div></div>
+        <div><div class="ch">Deductions</div><div id="ded"></div></div>
+      </div>
+      <div class="net"><span class="k">Net pay<small>Take-home after deductions</small></span><span class="v" id="net"></span></div>
+      <button type="button" class="whylink" data-why="month">See breakdown</button>
+      <div id="memo" class="memo"></div>
+
+      <div class="recv">
+        <div class="ch">Salary log</div>
+        <div class="fl">
+          <label>1st cut-off<input id="c1" class="money" type="text" inputmode="decimal" autocomplete="off" placeholder="₱0.00"></label>
+          <label>2nd cut-off<input id="c2" class="money" type="text" inputmode="decimal" autocomplete="off" placeholder="₱0.00"></label>
+          <label>Overtime received<input id="otAmt" class="money" type="text" inputmode="decimal" autocomplete="off" placeholder="₱0.00"></label>
+          <label>Status<select id="status"><option value="">Automatic</option><option>Fully Paid</option><option>Paid w/o OT</option><option>Half Cut-off</option><option>Unpaid</option></select></label>
+          <label class="full">Remarks<input id="remarks" type="text"></label>
+        </div>
+        <div id="recvLines" style="margin-top:10px"></div>
+        <details><summary>Old month with no daily marks? Enter totals</summary>
+          <div class="fl" style="margin-top:8px">
+            <label>Days worked<input id="ovDays" type="number" step="0.5" min="0"></label>
+            <label>Weekday OT days<input id="ovWk" type="number" step="0.5" min="0"></label>
+            <label>Sat / holiday OT days<input id="ovRd" type="number" step="0.5" min="0"></label>
+          </div>
+        </details>
+      </div>
+    </section>
+  </div>
+
+  <section class="book" aria-label="Passbook">
+    <div class="bh"><h2>Passbook <span class="s">one card per fiscal year</span></h2><span class="hint" style="padding:0">Tap a row to open that month</span></div>
+    <div class="car" id="carBk">
+      <div class="ctabs" role="tablist" aria-label="Fiscal years"></div>
+      <div class="cview"><div class="ctrack" id="bookTrack"></div></div>
+    </div>
+  </section>
+
+  <section class="trends" aria-label="Charts">
+    <div class="th"><h2 id="trTitle"></h2><span class="hint" style="margin:0">Hover or tap a month for details</span></div>
+    <div class="car" id="carCh">
+      <div class="ctabs" role="tablist" aria-label="Charts"></div>
+      <div class="cview"><div class="ctrack">
+      <figure class="chart slide"><figcaption><b>Take-home by month</b><span class="lg"><i class="sw s1"></i>Received <i class="sw ghost"></i>Expected</span></figcaption><div id="chTake"></div></figure>
+      <figure class="chart slide"><figcaption><b>Running total</b><span class="lg"><i class="sw s1 line"></i>Received <i class="sw dash"></i>Expected</span></figcaption><div id="chCum"></div></figure>
+      <figure class="chart slide"><figcaption><b>Overtime hours</b><span class="lg"><i class="sw s1"></i>Weekday <i class="sw s2"></i>Sat / holiday</span></figcaption><div id="chOT"></div></figure>
+      <figure class="chart slide"><figcaption><b>Days worked</b><span class="lg muted">Absences and holidays in the tooltip</span></figcaption><div id="chDays"></div></figure>
+      </div></div>
+    </div>
+  </section>
+
+</template>
+
+<dialog id="explain" aria-labelledby="exTitle">
+  <h2 id="exTitle"></h2>
+  <div id="exBody"></div>
+  <div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="ib" type="button" onclick="this.closest('dialog').close()">Close</button></div>
+</dialog>
+
+<dialog id="settings">
+  <h2>Settings</h2>
+  <div class="setsec"><div class="sethd">Appearance</div><div class="opts" id="themeOpts"></div></div>
+  <div class="setsec" id="rateSec"><div class="sethd">Daily rate</div>
+  <div id="rateRows"></div>
+  <button class="ib" id="addRate" type="button" style="margin:4px 0 0">Add rate change</button></div>
+  <div class="setsec" id="dedSec"><div class="sethd">Deductions &amp; overtime rules</div><div class="fl" id="setFields"></div></div>
+  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+    <button class="ib" id="setCancel" type="button">Close</button>
+    <button class="ib pri" id="setSave" type="button">Save</button>
+  </div>
+</dialog>
+
+<script>
+/* ---------- login gate + small UI helpers (v2) ---------- */
+(function () {
+  var TK = 'dtr_tok', raw = null, Q = [], ST = null, asking = false, gateEl = null;
+  function tok() { try { return localStorage.getItem(TK) || window.__tk || ''; } catch (e) { return window.__tk || ''; } }
+  function setTok(t) { window.__tk = t || ''; try { t ? localStorage.setItem(TK, t) : localStorage.removeItem(TK); } catch (e) {} }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function errMsg(e) { return String((e && e.message) || e || 'Something went wrong.').replace(/^Error:\s*/, '').replace(/^Exception:\s*/, ''); }
+
+  function call(name, args, ok, bad) {
+    var r = raw.withSuccessHandler(function (v) { ok && ok(v); }).withFailureHandler(function (e) { bad && bad(e); });
+    r[name].apply(r, args);
+  }
+  function flush() { var q = Q; Q = []; q.forEach(function (x) { send.apply(null, x); }); }
+  function refreshState(then) {
+    if (asking) return; asking = true;
+    call('authState', [tok()], function (s) { asking = false; ST = s; if (!s.valid && tok()) setTok(''); then && then(); },
+      function () { asking = false; ST = { hasPassword: true, valid: false }; then && then(); });
+  }
+  function route() {
+    if (tok() && ST.valid) return flush();
+    showGate();
+  }
+  function send(n, a, s, f, u) {
+    if (!ST) { Q.push([n, a, s, f, u]); return refreshState(route); }
+    if (!tok() && ST.hasPassword) { Q.push([n, a, s, f, u]); return showGate(); }
+    raw.withSuccessHandler(function (v) { try { s && s(v, u); } catch (err) { oops(err); } }).withFailureHandler(function (e) {
+      if (/\bAUTH\b/.test(errMsg(e))) { setTok(''); ST = null; Q.push([n, a, s, f, u]); return refreshState(route); }
+      if (f) f(e, u); else oops(e);
+    }).api(tok(), n, a);
+  }
+
+  /* ----- show load errors instead of hanging on "Opening your records" ----- */
+  function oops(e) {
+    if (document.getElementById('oops')) return;
+    var b = document.createElement('div'); b.id = 'oops'; b.setAttribute('role', 'alert');
+    b.innerHTML = '<span>Couldn\u2019t load your records: ' + esc(errMsg(e)) + '</span><button type="button" class="ib">Reload</button>';
+    b.querySelector('button').onclick = function () { location.reload(); };
+    document.body.appendChild(b);
+  }
+  window.addEventListener('error', function (ev) { if (document.querySelector('#app .hero') == null) oops(ev.error || ev.message); });
+
+  window.AUTHWRAP = function (r) {
+    if (!r || !r.api) return r;          // local mock without login support
+    raw = r;
+    var names = ['getAll', 'saveDay', 'saveMonth', 'saveSettings'];
+    function mk(s, f, u) {
+      var o = { withSuccessHandler: function (x) { return mk(x, f, u); }, withFailureHandler: function (x) { return mk(s, x, u); }, withUserObject: function (x) { return mk(s, f, x); } };
+      names.forEach(function (n) { o[n] = function () { send(n, [].slice.call(arguments), s, f, u); }; });
+      return o;
+    }
+    return mk(null, null, undefined);
+  };
+
+  /* ----- login screen ----- */
+  function showGate() {
+    document.documentElement.classList.add('locked');
+    if (!gateEl) {
+      gateEl = document.createElement('div'); gateEl.id = 'gate'; gateEl.setAttribute('role', 'dialog'); gateEl.setAttribute('aria-modal', 'true');
+      document.body.appendChild(gateEl);
+    }
+    var setup = ST && !ST.hasPassword;
+    gateEl.innerHTML =
+      '<form class="gcard" autocomplete="on">' +
+      '<div class="mark"><img class="logo" src="icons/logo.svg" alt="" width="22" height="22">Daily Time Record <span>J. L. Padilla</span></div>' +
+      '<h1>' + (setup ? 'Set a passcode.' : 'Welcome back.') + ' <span class="s">' +
+      (setup ? 'Pick 4 digits. Only works right after resetAppPassword() in the editor.' : 'Enter your 4-digit passcode.') + '</span></h1>' +
+      '<input type="text" name="username" value="dtr" autocomplete="username" hidden>' +
+      '<label class="glab">Passcode<input id="gPw" class="pin" type="password" inputmode="numeric"' + (setup ? ' maxlength="4"' : '') + ' autocomplete="' + (setup ? 'new-password' : 'current-password') + '" required></label>' +
+      '<button class="ib pri gbtn" type="submit">' + (setup ? 'Set passcode' : 'Open tracker') + '</button>' +
+      '<p class="gerr" id="gErr" role="alert"></p>' +
+      '<p class="gfine">Stays signed in on this device for 60 days.</p></form>';
+    var f = gateEl.querySelector('form'), pw = gateEl.querySelector('#gPw'), er = gateEl.querySelector('#gErr');
+    if (pw) setTimeout(function () { pw.focus(); }, 50);
+    f.onsubmit = function (ev) {
+      ev.preventDefault(); if (!pw) return;
+      if (setup && !/^[0-9]{4}$/.test(pw.value)) { er.textContent = 'Enter exactly 4 digits.'; pw.select(); return; }
+      var b = f.querySelector('.gbtn'), lbl = b.textContent; b.disabled = true; b.textContent = 'Checking…'; er.textContent = '';
+      call(setup ? 'createPassword' : 'login', [pw.value], function (t) {
+        setTok(t); ST = { hasPassword: true, valid: true }; hideGate(); flush();
+      }, function (e) { b.disabled = false; b.textContent = lbl; er.textContent = errMsg(e); pw.select(); });
+    };
+    if (pw) pw.addEventListener('input', function () { if (!setup && /^[0-9]{4}$/.test(pw.value) && f.requestSubmit) f.requestSubmit(); });
+  }
+  function hideGate() { document.documentElement.classList.remove('locked'); if (gateEl) { gateEl.remove(); gateEl = null; } }
+
+  /* ----- Settings > Login section ----- */
+  function loginSection(dlg) {
+    if (!raw || dlg.querySelector('#secSec')) return;
+    var foot = dlg.querySelector('#setCancel'); foot = foot && foot.parentNode; if (!foot) return;
+    var sec = document.createElement('div'); sec.className = 'setsec'; sec.id = 'secSec';
+    foot.parentNode.insertBefore(sec, foot);
+    function draw() {
+      var has = ST && ST.hasPassword;
+      sec.innerHTML = '<div class="sethd">Login</div>' + (has ?
+        '<p class="setnote">Change the passcode you use to open the tracker. This signs out your other devices.</p>' +
+        '<div class="fl"><label>Current passcode (or old password)<input id="pwOld" type="password" autocomplete="current-password"></label>' +
+        '<label>New 4-digit passcode<input id="pwNew" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password"></label></div>' +
+        '<div class="secrow"><button class="ib" type="button" id="pwGo">Change passcode</button>' +
+        '<button class="ib" type="button" id="pwOut">Log out of this device</button><span class="setmsg" id="pwMsg"></span></div>'
+        :
+        '<p class="setnote">Create a 4-digit passcode.</p>' +
+        '<div class="fl"><label>New passcode<input id="pwNew" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password"></label>' +
+        '<label>Type it again<input id="pwNew2" type="password" inputmode="numeric" maxlength="4" autocomplete="new-password"></label></div>' +
+        '<div class="secrow"><button class="ib" type="button" id="pwGo">Create passcode</button><span class="setmsg" id="pwMsg"></span></div>');
+      var msg = sec.querySelector('#pwMsg'), go = sec.querySelector('#pwGo'), out = sec.querySelector('#pwOut');
+      function say(t, bad) { msg.textContent = t; msg.className = 'setmsg' + (bad ? ' bad' : ''); }
+      go.onclick = function () {
+        var nw = sec.querySelector('#pwNew').value;
+        if (!/^[0-9]{4}$/.test(nw)) return say('Use exactly 4 digits.', true);
+        if (!has) {
+          if (nw !== sec.querySelector('#pwNew2').value) return say('The two passcodes don’t match.', true);
+          go.disabled = true; say('Saving…');
+          call('createPassword', [nw], function (t) { setTok(t); ST.hasPassword = true; ST.valid = true; draw(); say('Passcode created. You’re signed in on this device.'); },
+            function (e) { go.disabled = false; say(errMsg(e), true); });
+        } else {
+          go.disabled = true; say('Saving…');
+          call('changePassword', [tok(), sec.querySelector('#pwOld').value, nw], function (t) { setTok(t); draw(); say('Passcode changed.'); },
+            function (e) { go.disabled = false; say(errMsg(e), true); });
+        }
+      };
+      if (out) out.onclick = function () {
+        out.disabled = true;
+        call('logout', [tok()], function () { setTok(''); location.reload(); }, function () { setTok(''); location.reload(); });
+      };
+    }
+    if (ST) draw(); else refreshState(draw);
+  }
+
+  /* ----- close button at the top of every popup ----- */
+  function addX(dlg) {
+    if (dlg.querySelector(':scope > .xclose')) return;
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'xclose'; b.setAttribute('aria-label', 'Close'); b.title = 'Close';
+    b.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+    b.onclick = function () {
+      var btns = [].slice.call(dlg.querySelectorAll('button')).filter(function (x) { return x !== b && /^(close|cancel)$/i.test(x.textContent.trim()); });
+      if (btns.length) btns[btns.length - 1].click(); else dlg.close();
+    };
+    dlg.insertBefore(b, dlg.firstChild);
+  }
+
+  /* ----- marking tools collapse into one button ----- */
+  function pens() {
+    var p = document.getElementById('pens'); if (!p || p.dataset.v2) return;
+    p.dataset.v2 = '1';
+    var bar = document.createElement('div'); bar.className = 'pensbar';
+    bar.innerHTML = '<button type="button" class="pen pentog" aria-expanded="false" aria-controls="pens" aria-label="Marking tool"><span class="pt-l"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M10.6 2.4l3 3L5.2 13.8 1.8 14.2l.4-3.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M9 4l3 3" stroke="currentColor" stroke-width="1.5"/></svg></span><span class="pt-cur"></span>' +
+      '<svg class="chev" viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M2.5 4.5L6 8l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>';
+    p.parentNode.insertBefore(bar, p);
+    var tg = bar.firstChild, cur = tg.querySelector('.pt-cur');
+    function label() {
+      var on = p.querySelector('[aria-pressed="true"]');
+      cur.innerHTML = on ? on.innerHTML : 'Select';
+      tg.classList.toggle('active', !!on && on.getAttribute('data-p') !== 'edit');
+    }
+    function setOpen(v) { p.classList.toggle('open', v); bar.classList.toggle('open', v); tg.setAttribute('aria-expanded', String(v)); }
+    tg.onclick = function () { setOpen(!p.classList.contains('open')); };
+    p.addEventListener('click', function (e) { if (e.target.closest('button')) setTimeout(function () { label(); setOpen(false); }, 0); });
+    document.addEventListener('click', function (e) { if (p.classList.contains('open') && !p.contains(e.target) && !bar.contains(e.target)) setOpen(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && p.classList.contains('open')) setOpen(false); });
+    new MutationObserver(label).observe(p, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-pressed'] });
+    label();
+  }
+
+  /* ----- net pay: smaller peso sign and centavos ----- */
+  function netFmt() {
+    var el = document.getElementById('net'); if (!el) return;
+    var t = el.textContent.trim(); if (el.dataset.f === t) return;
+    var m = t.match(/^(-?)₱?([\d,]+)(\.\d+)?$/);
+    if (m) el.innerHTML = m[1] + '<span class="cur">₱</span>' + m[2] + '<span class="dec">' + (m[3] || '') + '</span>';
+    el.dataset.f = el.textContent.trim();
+  }
+
+  /* ----- signature ----- */
+  function footer() {
+    var w = document.querySelector('.wrap'); if (!w || document.querySelector('.sig')) return; w = document.body;
+    var f = document.createElement('footer'); f.className = 'sig';
+    f.innerHTML = '<div class="sig-in"><div><p class="sig-t">Developed by <b>JLP</b> and <span class="sig-claude">Claude</span></p><p class="sig-v">Version 14 · Updated 1 Dec 2026</p></div>' +
+      '<button type="button" class="sig-top">Back to top \u2191</button></div>';
+    f.querySelector('.sig-top').onclick = function () { window.scrollTo({ top: 0, behavior: 'smooth' }); };
+    w.appendChild(f);
+  }
+
+  /* ----- year picker sits right above the month strip ----- */
+  function yearBar() {
+    var y = document.getElementById('year'), L = document.getElementById('yLbl'); if (!y || !L) return;
+    var b = document.querySelector('.yearbar');
+    if (!b) {
+      b = document.createElement('div'); b.className = 'yearbar';
+      b.innerHTML = '<div class="yearnav yb-nav"><button class="ib" type="button" data-go="yPrev" aria-label="Previous year">‹</button><span class="yb-y"></span>' +
+        '<button class="ib" type="button" data-go="yNext" aria-label="Next year">›</button></div><span class="yb-h">Tap a month to open it</span>';
+      b.onclick = function (e) { var t = e.target.closest('[data-go]'); if (t) { var o = document.getElementById(t.getAttribute('data-go')); if (o) o.click(); } };
+      y.parentNode.insertBefore(b, y);
+    }
+    var lab = b.querySelector('.yb-y'); if (lab.textContent !== L.textContent) lab.textContent = L.textContent;
+    ['yPrev', 'yNext'].forEach(function (id) { var o = document.getElementById(id), p = b.querySelector('[data-go="' + id + '"]'); if (o && p && p.disabled !== o.disabled) p.disabled = o.disabled; });
+  }
+
+  /* ----- settings sections fold, all closed whenever Settings opens ----- */
+  var setWas = false;
+  function setCol() {
+    var s = document.getElementById('settings'); if (!s) return;
+    if (!s.dataset.col) {
+      s.dataset.col = '1';
+      s.addEventListener('click', function (e) { var h = e.target.closest('.sethd'); if (h && h.parentNode.classList.contains('setsec')) h.parentNode.classList.toggle('open'); });
+      s.addEventListener('keydown', function (e) { var h = e.target.closest && e.target.closest('.sethd'); if (h && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); h.click(); } });
+    }
+    [].forEach.call(s.querySelectorAll('.setsec>.sethd'), function (h) { if (!h.hasAttribute('tabindex')) { h.setAttribute('tabindex', '0'); h.setAttribute('role', 'button'); } });
+    if (s.open && !setWas) [].forEach.call(s.querySelectorAll('.setsec.open'), function (x) { x.classList.remove('open'); });
+    setWas = s.open;
+  }
+
+  /* ----- nicer arrow buttons ----- */
+  var ARW = { l: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5L5.5 8l4.5 4.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+              r: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5L10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>' };
+  function arrows() {
+    [['mPrev', 'l'], ['mNext', 'r']].forEach(function (x) { var b = document.getElementById(x[0]); if (b && !b.dataset.ic) { b.dataset.ic = 1; b.classList.add('arw'); b.innerHTML = ARW[x[1]]; } });
+    [].forEach.call(document.querySelectorAll('.yearbar [data-go]'), function (b) { if (!b.dataset.ic) { b.dataset.ic = 1; b.classList.add('arw', 'sm'); b.innerHTML = ARW[b.getAttribute('data-go') === 'yPrev' ? 'l' : 'r']; } });
+  }
+
+  function tick() {
+    ['explain', 'settings'].forEach(function (id) { var d = document.getElementById(id); if (d) addX(d); });
+    var s = document.getElementById('settings'); if (s && s.open) loginSection(s);
+    pens(); netFmt(); footer(); yearBar(); setCol(); arrows();
+  }
+  /* ----- frozen top bar: "Daily Time Record" shrinks to "DTR" once you scroll ----- */
+  function onScroll() { document.documentElement.classList.toggle('scrolled', (window.scrollY || document.documentElement.scrollTop) > 60); }
+  window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
+
+  var pend = false;
+  new MutationObserver(function () { if (pend) return; pend = true; requestAnimationFrame(function () { pend = false; tick(); }); })
+    .observe(document.documentElement, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['open'] });
+  document.addEventListener('DOMContentLoaded', tick);
+})();
+</script>
+<script>
+(function(){
+"use strict";
+var MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+var DEF={ewt:5,otTax:8,pagibig:400,hourCap:42,wkMult:1.25,rdMult:1.5,wkHours:2,rdHours:8,capPct:16,capDays:22};
+var SET_LABELS={ewt:"Tax on basic %",otTax:"Tax on OT %",pagibig:"HDMF ₱",hourCap:"OT hour cap",wkMult:"Weekday OT ×",rdMult:"Sat/hol OT ×",wkHours:"Weekday OT hrs",rdHours:"Sat/hol OT hrs",capPct:"OT cap % of basic",capDays:"Days for OT cap"};
+var A2C={"Worked":"w","Half day":"h","Absent":"x","Holiday":"hol"}, C2A={w:"Worked",h:"Half day",x:"Absent",hol:"Holiday"};
+var O2C={"Weekday":"wk","Sat/Holiday":"rd"}, C2O={wk:"Weekday",rd:"Sat/Holiday"};
+var P2C={"Salary":"s","OT":"o"}, C2P={s:"Salary",o:"OT"};
+var now=new Date(), TY=now.getFullYear(), TM=now.getMonth()+1, TD=now.getDate();
+var S={settings:Object.assign({},DEF),rates:[],months:{},view:{y:TY,m:TM},sel:null,pen:"edit"};
+
+function $(id){return document.getElementById(id)}
+function key(y,m){return y+"-"+(m<10?"0":"")+m}
+function dim(y,m){return new Date(y,m,0).getDate()}
+function dow(y,m,d){return new Date(y,m-1,d).getDay()}
+function num(v){if(v===""||v===null||v===undefined)return null;if(typeof v==="string"){v=v.replace(/[^0-9.\-]/g,"");if(v===""||v==="-"||v===".")return null}var n=Number(v);return isNaN(n)?null:n}
+function peso(n){if(n===null||n===undefined||isNaN(n))return "—";var s=Math.abs(n).toLocaleString("en-PH",{minimumFractionDigits:2,maximumFractionDigits:2});return (n<0?"-":"")+"₱"+s}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function blank(y,m){return {y:y,m:m,days:{},c1:null,c2:null,otAmt:null,status:"",remarks:"",override:null}}
+function mo(y,m){return S.months[key(y,m)]||blank(y,m)}
+function ensure(y,m){var k=key(y,m);if(!S.months[k])S.months[k]=blank(y,m);return S.months[k]}
+
+/* ----- backend ----- */
+var BE=AUTHWRAP((window.google&&google.script&&google.script.run)?google.script.run:(window.__mock||null));
+function call(fn,args,ok){
+  setSave("Saving…");
+  var r=BE.withSuccessHandler(function(v){pendingCount--;if(!pendingCount)setSave("Saved to Sheet");ok&&ok(v)})
+          .withFailureHandler(function(e){pendingCount--;setSave("Couldn't save. Check your connection.",true)});
+  pendingCount++; r[fn].apply(r,args);
+}
+var pendingCount=0;
+function setSave(t,err){var e=$("save");e.textContent=t;e.className="save"+(err?" err":"")}
+var timers={};
+function debounce(k,f){clearTimeout(timers[k]);timers[k]=setTimeout(f,450)}
+function pushDay(y,m,d){
+  var v=mo(y,m).days[d]||{};var date=key(y,m)+"-"+(d<10?"0":"")+d;
+  debounce("d"+date,function(){call("saveDay",[{date:date,a:C2A[v.a]||"",ot:C2O[v.ot]||"",h:v.h==null?null:v.h,pay:C2P[v.pay]||"",note:v.note||""}])});
+}
+function pushMonth(y,m){
+  var x=mo(y,m),o=x.override||{};
+  debounce("m"+key(y,m),function(){call("saveMonth",[{period:key(y,m),c1:x.c1,c2:x.c2,otAmt:x.otAmt,status:x.status||"",remarks:x.remarks||"",ovDays:o.days==null?null:o.days,ovWk:o.wk==null?null:o.wk,ovRd:o.rd==null?null:o.rd}])});
+}
+function load(data){
+  S.settings=Object.assign({},DEF,data.settings||{});
+  S.rates=(data.rates||[]).filter(function(r){return r.from&&r.rate>0});
+  if(!S.rates.length)S.rates=[{from:"2025-01",rate:1595.72},{from:"2025-07",rate:1827.63}];
+  S.months={};
+  (data.months||[]).forEach(function(r){var p=String(r.period).split("-");var x=ensure(+p[0],+p[1]);
+    x.c1=num(r.c1);x.c2=num(r.c2);x.otAmt=num(r.otAmt);x.status=r.status||"";x.remarks=r.remarks||"";
+    var od=num(r.ovDays),ow=num(r.ovWk),orr=num(r.ovRd);x.override=(od==null&&ow==null&&orr==null)?null:{days:od||0,wk:ow||0,rd:orr||0}});
+  (data.days||[]).forEach(function(r){var p=String(r.date).split("-");if(p.length<3)return;var x=ensure(+p[0],+p[1]);
+    var v={};if(A2C[r.a])v.a=A2C[r.a];if(O2C[r.ot])v.ot=O2C[r.ot];if(num(r.h)!=null)v.h=num(r.h);if(P2C[r.pay])v.pay=P2C[r.pay];if(r.note)v.note=String(r.note);
+    x.days[+p[2]]=v});
+  $("app").innerHTML="";$("app").appendChild($("tpl").content.cloneNode(true));
+  wire();renderAll();motionInit();setSave("Up to date");
+}
+
+/* ----- salary math (same rules as the Salary v1 sheet) ----- */
+function rateFor(y,m){var k=key(y,m),r=null;S.rates.slice().sort(function(a,b){return a.from<b.from?-1:1}).forEach(function(x){if(x.from<=k)r=x.rate});return r==null?(S.rates[0]?S.rates[0].rate:0):r}
+function counts(x){
+  var st=S.settings,days=0,days2=0,wkH=0,rdH=0,wkD=0,rdD=0,marked=false;
+  Object.keys(x.days).forEach(function(d){var v=x.days[d];
+    if(v.a||v.ot)marked=true;
+    var dv=v.ot==="rd"?0:v.a==="w"?1:v.a==="h"?0.5:0;days+=dv;if(+d>15)days2+=dv;
+    if(v.ot==="wk"){var h=v.h!=null?v.h:st.wkHours;wkH+=h;wkD+=h/st.wkHours}
+    if(v.ot==="rd"){var h2=v.h!=null?v.h:st.rdHours;rdH+=h2;rdD+=h2/st.rdHours}});
+  if(!marked&&x.override){var o=x.override;return {days:o.days,days2:o.days/2,wkD:o.wk,rdD:o.rd,wkH:o.wk*st.wkHours,rdH:o.rd*st.rdHours,src:"totals"}}
+  return {days:days,days2:days2,wkH:wkH,rdH:rdH,wkD:wkD,rdD:rdD,src:marked?"marks":"none"};
+}
+function calc(x){
+  var st=S.settings,rate=rateFor(x.y,x.m),c=counts(x);
+  var gross=c.days*rate, ewt=gross*st.ewt/100, pag=c.days>0?st.pagibig:0, netBasic=gross-ewt-pag;
+  var otHrs=c.wkH+c.rdH, raw=rate/8*(st.wkMult*c.wkH+st.rdMult*c.rdH);
+  var hrsCapped=st.hourCap>0&&otHrs>st.hourCap, afterHrs=hrsCapped?raw*st.hourCap/otHrs:raw;
+  var cap=st.capDays*rate*st.capPct/100, grossOT=Math.min(afterHrs,cap), pesoCapped=afterHrs>cap;
+  var otTax=grossOT*st.otTax/100, netOT=grossOT-otTax, exp=netBasic+netOT;
+  var act=(x.c1||0)+(x.c2||0), hasPay=x.c1!=null||x.c2!=null;
+  var status=x.status||"";
+  if(!status){
+    if(c.days===0&&!hasPay&&otHrs===0)status="";
+    else if(!hasPay)status="Unpaid";
+    else if(x.c1==null||x.c2==null)status="Half Cut-off";
+    else if(netOT>0&&x.otAmt==null)status="Paid w/o OT";
+    else status="Fully Paid";
+  }
+  var otGot=x.otAmt!=null?x.otAmt:(status==="Fully Paid"?netOT:0), received=act+otGot, owe=0, oweEst=false;
+  if(status==="Unpaid")owe=exp;else if(status==="Half Cut-off"){if(hasPay)owe=Math.max(0,exp-act-otGot);else{owe=netBasic*(c.days?c.days2/c.days:0.5)+Math.max(0,netOT-otGot);oweEst=true}}else if(status==="Paid w/o OT")owe=Math.max(0,netOT-otGot);
+  return {rate:rate,c:c,gross:gross,ewt:ewt,pag:pag,netBasic:netBasic,otHrs:otHrs,hrsCapped:hrsCapped,cap:cap,pesoCapped:pesoCapped,grossOT:grossOT,otTax:otTax,netOT:netOT,exp:exp,act:act,hasPay:hasPay,diff:hasPay?act-netBasic:null,status:status,received:received,owe:owe,oweEst:oweEst};
+}
+window.__calc=function(k){var p=k.split("-");return calc(mo(+p[0],+p[1]))};
+
+/* ----- editing ----- */
+function editDay(y,m,d,fn){
+  var x=ensure(y,m), v=Object.assign({},x.days[d]||{});fn(v);
+  Object.keys(v).forEach(function(f){if(v[f]==null||v[f]==="")delete v[f]});
+  if(Object.keys(v).length)x.days[d]=v;else delete x.days[d];
+  pushDay(y,m,d);renderAll();
+}
+function editMonth(fn){var x=ensure(S.view.y,S.view.m);fn(x);pushMonth(S.view.y,S.view.m);renderAll(true)}
+var PENS=[["edit","Select"],["w","Worked","chip","var(--hl-paid)"],["h","Half day","chip","var(--hl-half)"],["x","Absent","chip","var(--hl-absent)"],["hol","Holiday","chip","var(--hl-hol)"],["wk","Weekday OT","ul"],["rd","Sat/hol OT","ul"],["pay","Pay day","ro","var(--green)"],["otpay","OT pay day","ro","var(--cyan)"],["clear","Eraser"]];
+function tap(y,m,d){
+  var p=S.pen;
+  if(p==="edit"){S.sel={y:y,m:m,d:d};renderAll();var de=$("dayed");if(de.scrollIntoView)de.scrollIntoView({block:"nearest"});return}
+  editDay(y,m,d,function(v){
+    if(p==="w"||p==="h"||p==="x"||p==="hol"){if((p==="w"||p==="h")&&v.ot==="rd"){v.ot=null;v.h=null}v.a=v.a===p?null:p;if((v.a==="x"||v.a==="hol")&&v.ot==="wk")v.ot=null}
+    else if(p==="wk"){if(v.ot==="wk"){v.ot=null;v.h=null}else{v.ot="wk";v.h=null;if(!v.a||v.a==="x")v.a="w"}}
+    else if(p==="rd"){if(v.ot==="rd"){v.ot=null;v.h=null}else{v.ot="rd";v.h=null;if(v.a==="w"||v.a==="h")v.a=null}}
+    else if(p==="pay")v.pay=v.pay==="s"?null:"s";
+    else if(p==="otpay")v.pay=v.pay==="o"?null:"o";
+    else if(p==="clear"){v.a=v.ot=v.h=v.pay=v.note=null}
+  });
+}
+
+/* ----- render ----- */
+function paidDay(x,r,d){var s=r.status;if(s==="Fully Paid"||s==="Paid w/o OT")return true;if(s==="Half Cut-off")return d<=15;return false}
+var RING='<svg class="ring" viewBox="0 0 44 44" aria-hidden="true"><path d="M23 4c11 0 17 8 16 17-1 10-9 17-18 16C11 36 4 29 5 20 6 11 13 5 25 5" fill="none" stroke="COLOR" stroke-width="2.6" stroke-linecap="round"/></svg>';
+function renderCal(){
+  var y=S.view.y,m=S.view.m,x=mo(y,m),r=calc(x);
+  $("mLbl").innerHTML=MONTHS[m-1]+' <span class="s">'+y+'</span>';
+  var h="";for(var i=0;i<dow(y,m,1);i++)h+='<span></span>';
+  for(var d=1;d<=dim(y,m);d++){
+    var v=x.days[d]||{},cls=["d"];
+    if(dow(y,m,d)===0)cls.push("sun");
+    if(v.a==="x")cls.push("absent");else if(v.a==="hol"&&v.ot!=="rd")cls.push("hol");
+    else if(v.a==="w"||v.a==="h"||v.ot==="rd"){cls.push(paidDay(x,r,d)?"paid":"unpaid");if(v.a==="h")cls.push("half")}
+    if(y===TY&&m===TM&&d===TD)cls.push("today");
+    if(S.sel&&S.sel.y===y&&S.sel.m===m&&S.sel.d===d)cls.push("sel");
+    var inner='<span class="num">'+d+'</span>';
+    if(v.ot)inner+='<span class="ul'+(v.ot==="rd"?" rd":"")+'"></span>';
+    if(v.ot&&v.h!=null)inner+='<span class="hrs">'+v.h+'h</span>';
+    if(v.note)inner+='<span class="nt"></span>';
+    if(v.pay)inner+=RING.replace("COLOR",v.pay==="s"?"var(--green)":"var(--cyan)");
+    var lbl=MONTHS[m-1]+" "+d+(v.a?", "+C2A[v.a]:"")+(v.ot?", overtime":"")+(v.pay?", pay day":"")+(v.note?", note: "+v.note:"");
+    h+='<button type="button" class="'+cls.join(" ")+'" data-d="'+d+'" aria-label="'+esc(lbl)+'">'+inner+'</button>';
+  }
+  $("days").innerHTML=h;
+  Array.prototype.forEach.call($("days").querySelectorAll("button"),function(b){b.onclick=function(){tap(y,m,+b.getAttribute("data-d"))}});
+}
+function renderPens(){
+  $("pens").innerHTML=PENS.map(function(p){var ic=p[2]==="chip"?'<i class="chip" style="background:'+p[3]+'"></i>':p[2]==="ul"?'<i class="ul"></i>':p[2]==="ro"?'<i class="ro" style="border-color:'+p[3]+'"></i>':"";
+    return '<button type="button" class="pen" data-p="'+p[0]+'" aria-pressed="'+(S.pen===p[0])+'">'+ic+p[1]+'</button>'}).join("");
+  Array.prototype.forEach.call($("pens").children,function(b){b.onclick=function(){S.pen=b.getAttribute("data-p");renderPens()}});
+  $("hint").textContent=S.pen==="edit"?"Tap a day to see or change everything about it.":"Tap days to mark them. Tap again to undo.";
+}
+function opts(id,label,list,cur,fn){
+  $(id).innerHTML='<span class="lab">'+label+'</span>'+list.map(function(o){return '<button type="button" data-v="'+o[0]+'" aria-pressed="'+(o[0]===cur)+'">'+o[1]+'</button>'}).join("");
+  Array.prototype.forEach.call($(id).querySelectorAll("button"),function(b){b.onclick=function(){fn(b.getAttribute("data-v"))}});
+}
+function renderDay(){
+  var s=S.sel,box=$("dayed");
+  if(!s||s.y!==S.view.y||s.m!==S.view.m){box.hidden=true;return}
+  box.hidden=false;var v=mo(s.y,s.m).days[s.d]||{},st=S.settings;
+  $("dTitle").textContent=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][dow(s.y,s.m,s.d)]+" · "+MONTHS[s.m-1]+" "+s.d;
+  opts("oA","Attendance",[["","—"],["w","Worked"],["h","Half day"],["x","Absent"],["hol","Holiday"]],v.a||"",function(val){editDay(s.y,s.m,s.d,function(q){q.a=val||null;if((val==="x"||val==="hol")&&q.ot==="wk")q.ot=null;if((val==="w"||val==="h")&&q.ot==="rd"){q.ot=null;q.h=null}})});
+  opts("oO","Overtime",[["","None"],["wk","Weekday"],["rd","Sat / holiday"]],v.ot||"",function(val){editDay(s.y,s.m,s.d,function(q){q.ot=val||null;q.h=null;if(val==="wk"&&(!q.a||q.a==="x"))q.a="w";if(val==="rd"&&(q.a==="w"||q.a==="h"))q.a=null})});
+  opts("oP","Pay day",[["","None"],["s","Salary"],["o","OT"]],v.pay||"",function(val){editDay(s.y,s.m,s.d,function(q){q.pay=val||null})});
+  $("oH").hidden=!v.ot;
+  var hi=$("dHrs");if(document.activeElement!==hi)hi.value=v.ot?(v.h!=null?v.h:(v.ot==="wk"?st.wkHours:st.rdHours)):"";
+  var ni=$("dNote");if(document.activeElement!==ni)ni.value=v.note||"";
+}
+function ln(k,v,cls){return '<div class="ln'+(cls?" "+cls:"")+'"><span class="k">'+k+'</span><span class="dots"></span><span class="v">'+v+'</span></div>'}
+function stampCls(s){return s==="Fully Paid"?"ok":s==="Paid w/o OT"?"wo":s==="Half Cut-off"?"half":s==="Unpaid"?"bad":"none"}
+function sv(id,v){var e=$(id);if(document.activeElement!==e)e.value=v==null?"":(e.classList.contains("money")?peso(v):v)}
+function renderSlip(skip){
+  var y=S.view.y,m=S.view.m,x=mo(y,m),r=calc(x),st=S.settings,c=r.c;
+  $("sTitle").textContent="Payslip · "+MONTHS[m-1]+" "+y;
+  $("sSub").textContent="Estimate · "+c.days+" day"+(c.days===1?"":"s")+" at "+peso(r.rate)+"/day"+(c.src==="totals"?" (from totals)":"");
+  var sp=$("stamp");sp.textContent=r.status;sp.className="stamp "+stampCls(r.status);
+  $("earn").innerHTML=ln("Basic",peso(r.gross))+ln("Overtime"+(r.pesoCapped?"*":""),peso(r.grossOT))+ln("Overtime hrs",Math.round(c.wkH*10)/10+" + "+Math.round(c.rdH*10)/10,"sub");
+  $("ded").innerHTML=ln("EWT (~"+st.ewt+"%)",peso(r.ewt))+ln("EWT (~"+st.otTax+"%)",peso(r.otTax))+ln("HDMF",peso(r.pag));
+  $("net").textContent=peso(r.exp);
+  var memo=[];
+  if(r.pesoCapped)memo.push("* OT hit the cap of "+peso(r.cap)+" gross ("+st.capPct+"% of "+st.capDays+" days). Extra OT this month isn't paid.");
+  if(r.hrsCapped)memo.push("OT is over the "+st.hourCap+"-hour monthly limit. Only "+st.hourCap+" hours are counted.");
+  if(y===TY&&m===TM){var rem=0,proj=JSON.parse(JSON.stringify(x));proj.override=null;
+    for(var d=TD+1;d<=dim(y,m);d++){var wd=dow(y,m,d);if(wd>0&&wd<6&&!(x.days[d]&&x.days[d].a)){rem++;proj.days[d]=Object.assign({},proj.days[d]||{},{a:"w"})}}
+    if(rem)memo.push("Work the "+rem+" remaining open weekdays and this becomes about "+peso(calc(proj).exp)+".")}
+  $("memo").innerHTML=memo.map(esc).join("<br>");
+  if(!skip){sv("c1",x.c1);sv("c2",x.c2);sv("otAmt",x.otAmt);$("status").value=x.status||"";sv("remarks",x.remarks);var o=x.override||{};sv("ovDays",o.days);sv("ovWk",o.wk);sv("ovRd",o.rd)}
+  $("recvLines").innerHTML=ln("Basic received",r.hasPay?peso(r.act):"—")+(function(){return ""})(r.diff==null?"—":'<span class="'+(r.diff<-1?"neg":r.diff>1?"pos":"")+'">'+peso(r.diff)+'</span>')+ln("Pending"+(r.oweEst?" (est.)":""),peso(r.owe));
+}
+function records(){return Object.keys(S.months).sort().map(function(k){var x=S.months[k];return {x:x,r:calc(x)}}).filter(function(o){return o.r.c.days>0||o.r.hasPay||o.r.otHrs>0||o.x.status})}
+function renderBand(){
+  ["kRecv","kYr","kAvg"].forEach(function(id){if($(id))$(id)._cu=null});
+  var recs=records(),owe=0,on=0,yr=0,yn=0,sum=0,n=0;
+  recs.forEach(function(o){if(o.r.owe>0.5){owe+=o.r.owe;on++}if(o.x.y===S.view.y&&o.r.received>0){yr+=o.r.received;yn++}if(o.r.status==="Fully Paid"&&o.r.received>0){sum+=o.r.received;n++}});
+  $("kRecv").textContent=peso(owe);$("kRecvN").textContent=on?"from "+on+" month"+(on>1?"s":""):"Nothing pending";
+  $("kYrL").textContent="Received in "+S.view.y;$("kYr").textContent=peso(yr);$("kYrN").textContent=yn+" month"+(yn===1?"":"s")+" with payouts";
+  $("kAvg").textContent=n?peso(sum/n):"—";$("kAvgN").textContent=n?"per fully paid month ("+n+")":"";
+}
+function renderHero(){var y=S.view.y,m=S.view.m,r=calc(mo(y,m)),now=(y===TY&&m===TM),d=r.c.days,h=Math.round(r.otHrs*10)/10;
+  var t=d?(now?"So far you've worked ":"You worked ")+d+" day"+(d===1?"":"s")+", logged "+h+" hour"+(h===1?"":"s")+" of overtime, and earned "+peso(r.exp)+" net.":(now?"Nothing logged yet. Tap a day below to start.":"No days recorded for this month.");
+  $("hero").innerHTML=MONTHS[m-1]+" "+y+". <span class=\"s\">"+esc(t)+"</span>";}
+function renderYear(){
+  var y=S.view.y;$("yLbl").textContent=y;var h="";
+  for(var m=1;m<=12;m++){var x=mo(y,m),r=calc(x),cells="";
+    for(var i=0;i<dow(y,m,1);i++)cells+='<i class="n"></i>';
+    for(var d=1;d<=dim(y,m);d++){var v=x.days[d]||{},c="e";if(v.a==="x")c="x";else if(v.a==="hol"&&v.ot!=="rd")c="hl";else if(v.a||v.ot==="rd")c=paidDay(x,r,d)?"w":"u";cells+='<i class="'+c+'"></i>'}
+    var t=r.c.days?r.c.days+" days":"—";
+    h+='<button type="button" class="mini'+(m===S.view.m?" on":"")+'" style="--i:'+m+'" data-m="'+m+'"><div class="mh">'+MONTHS[m-1].slice(0,3)+'</div><div class="mg">'+cells+'</div><div class="mt">'+t+'</div></button>'}
+  $("year").innerHTML=h;
+  Array.prototype.forEach.call($("year").children,function(b){b.onclick=function(){S.view={y:y,m:+b.getAttribute("data-m")};S.sel=null;renderAll()}});
+  var on=$("year").querySelector(".on");if(on&&on.scrollIntoView&&$("year").scrollWidth>$("year").clientWidth)$("year").scrollLeft=on.offsetLeft-40;
+}
+function renderBook(){
+  var recs=records().reverse(),years=[];recs.forEach(function(o){if(years.indexOf(o.x.y)<0)years.push(o.x.y)});
+  var h=years.map(function(y){var rs=recs.filter(function(o){return o.x.y===y}),rec=rs.reduce(function(a,o){return a+o.r.received},0),ex=rs.reduce(function(a,o){return a+o.r.exp},0),ow=rs.reduce(function(a,o){return a+o.r.owe},0);
+    var t='<div class="slide bookcard" data-y="'+y+'"><div class="kick">Fiscal year</div><div class="bkhd"><b>'+y+'</b><span>'+rs.length+' month'+(rs.length===1?'':'s')+' on record</span></div>'+
+      '<div class="scroll"><table><thead><tr><th class="l">Month</th><th>Days</th><th>Overtime days</th><th>Expected net</th><th>Basic received</th><th>Diff (basic)</th><th class="l">Status</th><th class="l">Remarks</th></tr></thead><tbody>';
+    rs.forEach(function(o){var x=o.x,r=o.r,stc=stampCls(r.status);
+      t+='<tr class="m" tabindex="0" data-k="'+x.y+"-"+x.m+'"><td class="l">'+MONTHS[x.m-1].slice(0,3)+'</td><td>'+r.c.days+'</td><td>'+(Math.round(r.c.wkD*10)/10)+(r.c.rdD?" + "+(Math.round(r.c.rdD*10)/10):"")+'</td><td>'+peso(r.exp)+'</td><td>'+(r.hasPay?peso(r.act):"—")+'</td><td class="'+(r.diff==null?"":r.diff<-1?"neg":r.diff>1?"pos":"")+'">'+(r.diff==null?"—":peso(r.diff))+'</td><td class="l st '+stc+'">'+esc(r.status||"—")+'</td><td class="l rem">'+esc(x.remarks||"")+'</td></tr>'});
+    t+='</tbody></table></div><div class="bkfoot"><div><span>Received</span><b>'+peso(rec)+'</b></div><div><span>Expected</span><b>'+peso(ex)+'</b></div><div><span>Pending</span><b>'+peso(ow)+'</b></div></div></div>';return t}).join("");
+  $("bookTrack").innerHTML=h||'<div class="slide bookcard"><p class="cap">No records yet.</p></div>';
+  Array.prototype.forEach.call($("bookTrack").querySelectorAll("tr.m"),function(tr){var go=function(){var p=tr.getAttribute("data-k").split("-");S.view={y:+p[0],m:+p[1]};S.sel=null;renderAll();window.scrollTo(0,0)};tr.onclick=go;tr.onkeydown=function(e){if(e.key==="Enter")go()}});
+  var bi=Math.max(0,years.indexOf(S.bookY));CARS.bk.i=bi;CARS.bk.setTabs(years.length?years.map(String):["—"]);CARS.bk.layout(false);
+}
+/* ----- "How was this computed?" ----- */
+function exRow(k,f,v,cls){return '<div class="exr'+(cls?" "+cls:"")+'"><div><div class="exk">'+k+'</div>'+(f?'<div class="exf">'+f+'</div>':"")+'</div><div class="exv">'+v+'</div></div>'}
+function exNote(t){return '<p class="exn">'+t+'</p>'}
+function rateFrom(y,m){var k=key(y,m),f=null;S.rates.slice().sort(function(a,b){return a.from<b.from?-1:1}).forEach(function(x){if(x.from<=k)f=x.from});return f}
+function hrs(h){return (Math.round(h*10)/10)+"h"}
+function statusWhy(x,r){
+  if(x.status)return "Status was set by hand to <b>"+esc(x.status)+"</b>.";
+  if(r.status==="Unpaid")return "No cut-off amount has been entered yet, so the month counts as <b>Unpaid</b>.";
+  if(r.status==="Half Cut-off")return "Only one cut-off amount is entered, so the first fortnight (days 1–15) counts as paid: <b>Half Cut-off</b>.";
+  if(r.status==="Paid w/o OT")return "Both cut-offs are entered but no OT payout yet: <b>Paid w/o OT</b>.";
+  if(r.status==="Fully Paid")return "Both cut-offs are entered"+(r.netOT>0?" and the OT is paid":"")+": <b>Fully Paid</b>.";
+  return "Nothing recorded for this month yet.";
+}
+function explainMonth(y,m){
+  var x=mo(y,m),r=calc(x),st=S.settings,c=r.c,h="",rate=r.rate,from=rateFrom(y,m);
+  h+='<div class="exsec">Basic pay</div>';
+  h+=exRow("Daily rate",from?"in effect from "+from:"earliest rate on file",peso(rate));
+  if(c.src==="marks"){var w=0,hd=0,rd=0;Object.keys(x.days).forEach(function(d){var v=x.days[d];if(v.ot==="rd"){rd++;return}if(v.a==="w")w++;else if(v.a==="h")hd++});
+    h+=exRow("Days worked",w+" full day"+(w===1?"":"s")+(hd?" + "+hd+" half day"+(hd===1?"":"s")+" × 0.5":"")+(rd?" (Sat/holiday OT days don't count)":""),String(c.days))}
+  else if(c.src==="totals")h+=exRow("Days worked","from the totals you entered for this month",String(c.days));
+  else h+=exRow("Days worked","no days marked yet","0");
+  h+=exRow("Gross basic",c.days+" × "+peso(rate),peso(r.gross));
+  h+=exRow("Withholding tax",st.ewt+"% of "+peso(r.gross),"−"+peso(r.ewt));
+  h+=exRow("HDMF",c.days>0?"fixed monthly deduction":"not deducted, no days worked","−"+peso(r.pag));
+  h+=exRow("Net basic",peso(r.gross)+" − "+peso(r.ewt)+" − "+peso(r.pag),peso(r.netBasic),"sub");
+  h+='<div class="exsec">Overtime</div>';
+  if(r.otHrs>0){var hr=rate/8,wkP=hr*st.wkMult*c.wkH,rdP=hr*st.rdMult*c.rdH,raw=wkP+rdP;
+    h+=exRow("Hourly rate",peso(rate)+" ÷ 8",peso(hr));
+    if(c.wkH)h+=exRow("Weekday OT",hrs(c.wkH)+" × "+peso(hr)+" × "+st.wkMult,peso(wkP));
+    if(c.rdH)h+=exRow("Sat / holiday OT",hrs(c.rdH)+" × "+peso(hr)+" × "+st.rdMult,peso(rdP));
+    var after=raw;if(r.hrsCapped){after=raw*st.hourCap/r.otHrs;h+=exRow("Hour cap applied","only "+st.hourCap+"h of "+hrs(r.otHrs)+" count: "+peso(raw)+" × "+st.hourCap+"/"+(Math.round(r.otHrs*10)/10),peso(after))}
+    h+=exRow("OT pay cap",st.capPct+"% of "+st.capDays+" days × "+peso(rate),peso(r.cap));
+    h+=exRow("Gross OT",r.pesoCapped?"capped: the lower of "+peso(after)+" and the cap":"under the cap, so paid in full",peso(r.grossOT));
+    h+=exRow("OT withholding tax",st.otTax+"% of "+peso(r.grossOT),"−"+peso(r.otTax));
+    h+=exRow("Net OT","",peso(r.netOT),"sub");
+  }else h+=exRow("No overtime","no OT marked this month",peso(0));
+  h+=exRow("Net pay (expected)",peso(r.netBasic)+" + "+peso(r.netOT),peso(r.exp),"total");
+  h+='<div class="exsec">Payouts</div>';
+  h+=exNote(statusWhy(x,r));
+  var otGot=x.otAmt!=null?x.otAmt:(r.status==="Fully Paid"?r.netOT:0);
+  h+=exRow("1st cut-off",x.c1==null?"not entered":"as entered",x.c1==null?"—":peso(x.c1));
+  h+=exRow("2nd cut-off",x.c2==null?"not entered":"as entered",x.c2==null?"—":peso(x.c2));
+  if(r.netOT>0)h+=exRow("Overtime received",x.otAmt!=null?"as entered":(r.status==="Fully Paid"?"not entered, assumed equal to net OT because the month is Fully Paid":"not received yet"),peso(otGot));
+  h+=exRow("Total received","",peso(r.received),"sub");
+  if(r.hasPay)h+=exRow("Difference vs net basic",peso(r.act)+" − "+peso(r.netBasic),'<span class="'+(r.diff<-1?"neg":r.diff>1?"pos":"")+'">'+peso(r.diff)+'</span>');
+  var of="";
+  if(r.status==="Unpaid")of="nothing received yet, so the whole net pay";
+  else if(r.status==="Half Cut-off")of=r.oweEst?"no amount entered yet, so estimated as the second fortnight: "+peso(r.netBasic)+" × "+(Math.round(c.days2*10)/10)+"/"+c.days+" days"+(r.netOT>0?" + unpaid OT "+peso(Math.max(0,r.netOT-otGot)):""):peso(r.exp)+" − "+peso(r.received)+" received";
+  else if(r.status==="Paid w/o OT")of="net OT "+peso(r.netOT)+" − Overtime received "+peso(otGot);
+  else of="nothing left";
+  h+=exRow("Pending"+(r.oweEst?" (estimate)":""),of,peso(r.owe),"total");
+  return h;
+}
+function explainAll(kind){
+  var recs=records(),h="",tot=0,n=0,y=S.view.y;
+  if(kind==="owe"){var list=recs.filter(function(o){return o.r.owe>0.5});
+    if(!list.length)return exNote("Every month with records is fully paid, so nothing is owed.");
+    h+=exNote("Every month that isn't fully paid, and what's left on it. Tap a month in the calendar strip to see its own breakdown.");
+    list.forEach(function(o){tot+=o.r.owe;h+=exRow(MONTHS[o.x.m-1]+" "+o.x.y,o.r.status+(o.r.oweEst?", estimated":""),peso(o.r.owe))});
+    return h+exRow("Total pending",list.length+" month"+(list.length===1?"":"s"),peso(tot),"total")}
+  if(kind==="yr"){var l2=recs.filter(function(o){return o.x.y===y&&o.r.received>0});
+    if(!l2.length)return exNote("No payouts recorded in "+y+" yet.");
+    h+=exNote("Cut-off amounts you entered, plus OT you entered (or OT assumed paid when a month is Fully Paid).");
+    l2.forEach(function(o){tot+=o.r.received;h+=exRow(MONTHS[o.x.m-1],(o.r.hasPay?"basic "+peso(o.r.act):"")+(o.r.received-o.r.act>0.005?" + OT "+peso(o.r.received-o.r.act):""),peso(o.r.received))});
+    return h+exRow("Received in "+y,"",peso(tot),"total")}
+  if(kind==="avg"){var l3=recs.filter(function(o){return o.r.status==="Fully Paid"&&o.r.received>0});
+    if(!l3.length)return exNote("No fully paid months with amounts yet.");
+    h+=exNote("Only months marked Fully Paid with amounts entered are counted, so a half-paid month doesn't drag the average down. Months with no amounts on record (like 2024) are left out.");
+    l3.forEach(function(o){tot+=o.r.received;n++});
+    h+=exRow("Total received",n+" fully paid month"+(n===1?"":"s"),peso(tot));
+    return h+exRow("Average take-home",peso(tot)+" ÷ "+n,peso(tot/n),"total")}
+  return "";
+}
+function openExplain(kind){
+  var t="",b="";
+  if(kind==="month"){t=MONTHS[S.view.m-1]+" "+S.view.y+" breakdown";b=explainMonth(S.view.y,S.view.m)}
+  else if(kind==="owe"){t="How “pending” is worked out";b=explainAll("owe")}
+  else if(kind==="yr"){t="Received in "+S.view.y;b=explainAll("yr")}
+  else if(kind==="avg"){t="How the average is worked out";b=explainAll("avg")}
+  $("exTitle").textContent=t;$("exBody").innerHTML=b;$("explain").showModal();
+}
+document.addEventListener("click",function(e){var b=e.target.closest&&e.target.closest("[data-why]");if(b){e.preventDefault();openExplain(b.getAttribute("data-why"))}});
+/* ----- motion: reveal on scroll, count-up, growing charts ----- */
+var RM=!!(window.matchMedia&&matchMedia("(prefers-reduced-motion: reduce)").matches),TR_IN=false;
+function growChart(i){if(RM||!TR_IN||!CARS.ch)return;var s=CARS.ch.slides()[i==null?CARS.ch.i:i],g=s&&s.querySelector("svg");if(!g)return;g.classList.remove("grow");void g.getBoundingClientRect();g.classList.add("grow")}
+function countUp(el){if(RM||!el)return;var txt=el.textContent,to=parseFloat(txt.replace(/[^0-9.\-]/g,""));if(!(to>0))return;var tok={},t0=null,dur=1000;el._cu=tok;
+  function f(t){if(el._cu!==tok)return;if(t0==null)t0=t;var p=Math.min(1,(t-t0)/dur),e=1-Math.pow(1-p,3);if(p<1){el.textContent=peso(to*e);requestAnimationFrame(f)}else{el.textContent=txt;el._cu=null}}
+  el.textContent=peso(0);requestAnimationFrame(f)}
+function motionInit(){
+  if(RM||!("IntersectionObserver" in window)){TR_IN=true;return}
+  var els=[$("hero"),document.querySelector(".band"),$("year"),document.querySelector(".cal"),document.querySelector(".slip"),document.querySelector(".trends"),document.querySelector(".book")].filter(Boolean);
+  els.forEach(function(e){e.classList.add("rv")});
+  var io=new IntersectionObserver(function(es){es.forEach(function(en){if(!en.isIntersecting)return;var e=en.target;io.unobserve(e);e.classList.add("in");
+    if(e.classList.contains("band"))["kRecv","kYr","kAvg"].forEach(function(id){countUp($(id))});
+    if(e.classList.contains("trends")){TR_IN=true;setTimeout(function(){growChart()},150)}})},{rootMargin:"0px 0px -8% 0px",threshold:0.08});
+  els.forEach(function(e){io.observe(e)});
+}
+/* ----- carousels ----- */
+var CARS={};
+function makeCar(id,max,onGo){var root=$(id),c={i:0,max:max,tabs:root.querySelector(".ctabs"),view:root.querySelector(".cview"),track:root.querySelector(".ctrack")};
+  c.slides=function(){return Array.prototype.slice.call(c.track.children)};
+  c.setTabs=function(labels){c.tabs.innerHTML=labels.map(function(l,i){return '<button type="button" role="tab" data-i="'+i+'" aria-selected="'+(i===c.i)+'" tabindex="'+(i===c.i?0:-1)+'">'+esc(l)+'</button>'}).join("");
+    Array.prototype.forEach.call(c.tabs.children,function(b){b.onclick=function(){c.go(+b.getAttribute("data-i"))}})};
+  c.go=function(i,anim){var n=c.slides().length;if(!n)return;c.i=Math.max(0,Math.min(n-1,i));c.layout(anim!==false);if(onGo)onGo(c.i)};
+  c.layout=function(anim){var ss=c.slides(),vw=c.view.clientWidth;if(!vw||!ss.length)return;if(c.i>ss.length-1)c.i=ss.length-1;
+    var sw=Math.min(c.max,vw<640?vw*0.82:vw*0.76),gap=vw<640?10:28;
+    ss.forEach(function(s,k){s.style.width=sw+"px";s.classList.toggle("on",k===c.i);s.setAttribute("aria-hidden",k===c.i?"false":"true")});
+    c.track.style.gap=gap+"px";c.track.classList.toggle("still",!anim);
+    c.track.style.transform="translateX("+((vw-sw)/2-c.i*(sw+gap))+"px)";
+    c.view.style.height=ss[c.i].offsetHeight+"px";
+    Array.prototype.forEach.call(c.tabs.children,function(b,k){b.setAttribute("aria-selected",k===c.i?"true":"false");b.tabIndex=k===c.i?0:-1})};
+  c.tabs.addEventListener("keydown",function(e){if(e.key==="ArrowRight"||e.key==="ArrowLeft"){c.go(c.i+(e.key==="ArrowRight"?1:-1));var b=c.tabs.children[c.i];if(b)b.focus();e.preventDefault()}});
+  c.view.addEventListener("click",function(e){var s=e.target.closest(".slide");if(s&&!s.classList.contains("on")){e.stopPropagation();e.preventDefault();c.go(c.slides().indexOf(s))}},true);
+  var sx=null,sy=null;c.view.addEventListener("pointerdown",function(e){sx=e.clientX;sy=e.clientY});
+  c.view.addEventListener("pointerup",function(e){if(sx==null)return;var dx=e.clientX-sx,dy=e.clientY-sy;sx=null;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.3)c.go(c.i+(dx<0?1:-1))});
+  return c}
+function layoutCars(){Object.keys(CARS).forEach(function(k){CARS[k].layout(false)})}
+var rsT;window.addEventListener("resize",function(){clearTimeout(rsT);rsT=setTimeout(layoutCars,120)});
+/* ----- charts ----- */
+function niceMax(v){if(v<=0)return 1;var p=Math.pow(10,Math.floor(Math.log10(v))),f=v/p,s=(f<=1?1:f<=2?2:f<=2.5?2.5:f<=5?5:10)*p;return s}
+function rb(x,y,w,h){if(h<=0.5)return "";var r=Math.min(4,w/2,h);return "M"+x+","+(y+h)+"V"+(y+r)+"Q"+x+","+y+" "+(x+r)+","+y+"H"+(x+w-r)+"Q"+(x+w)+","+y+" "+(x+w)+","+(y+r)+"V"+(y+h)+"Z"}
+function kfmt(v,money){if(money){return v>=1000?"₱"+(Math.round(v/100)/10)+"k":"₱"+Math.round(v)}return String(Math.round(v*10)/10)}
+function frame(max,money,ticks){
+  var W=560,H=210,pl=46,pr=8,pt=10,pb=24,iw=W-pl-pr,ih=H-pt-pb,top=niceMax(max*1.05),n=ticks||4,g="";
+  for(var i=0;i<=n;i++){var v=top*i/n,yy=pt+ih-ih*v/top;g+='<line class="grid'+(i===0?" base":"")+'" x1="'+pl+'" x2="'+(W-pr)+'" y1="'+yy+'" y2="'+yy+'"/><text class="ax" x="'+(pl-6)+'" y="'+(yy+4)+'" text-anchor="end">'+kfmt(v,money)+'</text>'}
+  var bw=iw/12;for(var m=0;m<12;m++)g+='<text class="ax'+(isNow(m+1)?" now":"")+'" x="'+(pl+bw*m+bw/2)+'" y="'+(H-7)+'" text-anchor="middle">'+MONTHS[m].charAt(0)+'</text>';
+  return {W:W,H:H,pl:pl,pt:pt,iw:iw,ih:ih,bw:bw,top:top,y:function(v){return pt+ih-ih*v/top},g:g};
+}
+function isNow(m){return S.view.y===TY&&m===TM}
+function svgWrap(f,body,label){return '<svg viewBox="0 0 '+f.W+' '+f.H+'" role="img" aria-label="'+esc(label)+'">'+f.g+body+'</svg>'}
+function hit(f,m,tip){return '<rect class="hit" x="'+(f.pl+f.bw*(m-1))+'" y="'+f.pt+'" width="'+f.bw+'" height="'+f.ih+'" data-tip="'+esc(tip)+'"/>'}
+function renderTrends(){
+  if(!$("chTake"))return;
+  var y=S.view.y,rows=[],future=function(m){return y>TY||(y===TY&&m>TM)};
+  for(var m=1;m<=12;m++){var x=mo(y,m),r=calc(x),ab=0,ho=0;Object.keys(x.days).forEach(function(d){var v=x.days[d];if(v.a==="x")ab++;else if(v.a==="hol")ho++});
+    var has=r.c.days>0||r.hasPay||r.otHrs>0;rows.push({m:m,r:r,ab:ab,ho:ho,has:has,fut:future(m)&&!has})}
+  $("trTitle").innerHTML=y+' <span class="s">at a glance</span>';
+  /* 1. take-home bars: ghost = expected, solid = received */
+  var max=Math.max.apply(null,rows.map(function(o){return Math.max(o.r.exp,o.r.received)})),f=frame(max,true),b="";
+  rows.forEach(function(o){var x0=f.pl+f.bw*(o.m-1),w=f.bw*0.62,xo=x0+(f.bw-w)/2,wi=w*0.56,xi=x0+(f.bw-wi)/2;
+    if(o.r.exp>0)b+='<path class="ghost" style="--i:'+o.m+'" d="'+rb(xo,f.y(o.r.exp),w,f.y(0)-f.y(o.r.exp))+'"/>';
+    if(o.r.received>0)b+='<path class="s1" style="--i:'+o.m+'" d="'+rb(xi,f.y(o.r.received),wi,f.y(0)-f.y(o.r.received))+'"/>';
+    if(o.has)b+=hit(f,o.m,MONTHS[o.m-1]+" "+y+"|Received "+peso(o.r.received)+"|Expected "+peso(o.r.exp)+(o.r.owe>0.5?"|Pending "+peso(o.r.owe):""))});
+  $("chTake").innerHTML=svgWrap(f,b,"Take-home by month for "+y);
+  /* 2. running total lines */
+  var ce=0,cr=0,pe=[],pr=[];rows.forEach(function(o){if(o.fut)return;ce+=o.r.exp;cr+=o.r.received;pe.push([o.m,ce]);pr.push([o.m,cr])});
+  f=frame(Math.max(ce,cr,1),true);b="";
+  var cx=function(m){return f.pl+f.bw*(m-1)+f.bw/2},pts=function(a){return a.map(function(p){return cx(p[0])+","+f.y(p[1])}).join(" ")};
+  if(pe.length){b+='<polyline class="ln dash" points="'+pts(pe)+'"/><polyline class="ln s1l" pathLength="1" points="'+pts(pr)+'"/>';
+    var le=pe[pe.length-1],lr=pr[pr.length-1];
+    b+='<circle class="dot s1" cx="'+cx(lr[0])+'" cy="'+f.y(lr[1])+'" r="4.5"/><circle class="dot hollow" cx="'+cx(le[0])+'" cy="'+f.y(le[1])+'" r="4"/>';
+    var gap=le[1]-lr[1];
+    rows.forEach(function(o,i){if(o.fut||!pe[i])return;b+=hit(f,o.m,"Through "+MONTHS[o.m-1]+"|Received "+peso(pr[i][1])+"|Expected "+peso(pe[i][1])+"|Gap "+peso(pe[i][1]-pr[i][1]))});
+    $("chCum").innerHTML=svgWrap(f,b,"Running total received vs expected")+'<p class="cap">'+(gap>1?"Received is "+peso(gap)+" behind expected so far this year.":gap<-1?"Received is "+peso(-gap)+" ahead of expected so far this year.":"Received matches expected so far.")+'</p>';
+  }else $("chCum").innerHTML='<p class="cap">No records for '+y+'.</p>';
+  /* 3. OT hours stacked + cap */
+  var cap=S.settings.hourCap||0;max=Math.max(cap,Math.max.apply(null,rows.map(function(o){return o.r.c.wkH+o.r.c.rdH})));f=frame(max,false,5);b="";
+  rows.forEach(function(o){var x0=f.pl+f.bw*(o.m-1),w=f.bw*0.56,xo=x0+(f.bw-w)/2,wk=o.r.c.wkH,rd=o.r.c.rdH;
+    if(wk>0)b+='<path class="s1" style="--i:'+o.m+'" d="'+(rd>0?"M"+xo+","+f.y(0)+"V"+f.y(wk)+"H"+(xo+w)+"V"+f.y(0)+"Z":rb(xo,f.y(wk),w,f.y(0)-f.y(wk)))+'"/>';
+    if(rd>0){var top=f.y(wk+rd),bot=f.y(wk)-(wk>0?2:0);b+='<path class="s2" style="--i:'+o.m+'" d="'+rb(xo,top,w,bot-top)+'"/>'}
+    if(o.has)b+=hit(f,o.m,MONTHS[o.m-1]+"|Weekday OT "+(Math.round(wk*10)/10)+"h|Sat / holiday OT "+(Math.round(rd*10)/10)+"h|Net OT pay "+peso(o.r.netOT)+(o.r.pesoCapped?"|Hit the OT pay cap":""))});
+  if(cap>0)b+='<line class="capl" x1="'+f.pl+'" x2="'+(f.pl+f.iw)+'" y1="'+f.y(cap)+'" y2="'+f.y(cap)+'"/><text class="ax capt" x="'+(f.pl+f.iw)+'" y="'+(f.y(cap)-5)+'" text-anchor="end">'+cap+'h cap</text>';
+  $("chOT").innerHTML=svgWrap(f,b,"Overtime hours by month");
+  /* 4. days worked */
+  max=Math.max(22,Math.max.apply(null,rows.map(function(o){return o.r.c.days})));f=frame(max,false,5);b="";
+  rows.forEach(function(o){var x0=f.pl+f.bw*(o.m-1),w=f.bw*0.56,xo=x0+(f.bw-w)/2,d=o.r.c.days;
+    if(d>0)b+='<path class="s1" style="--i:'+o.m+'" d="'+rb(xo,f.y(d),w,f.y(0)-f.y(d))+'"/>';
+    if(o.has||o.ab||o.ho)b+=hit(f,o.m,MONTHS[o.m-1]+"|"+d+" day"+(d===1?"":"s")+" worked|"+o.ab+" absen"+(o.ab===1?"ce":"ces")+(o.ho?"|"+o.ho+" holiday"+(o.ho===1?"":"s"):""))});
+  var tot=rows.reduce(function(a,o){return a+o.r.c.days},0),tab=rows.reduce(function(a,o){return a+o.ab},0);
+  $("chDays").innerHTML=svgWrap(f,b,"Days worked by month")+'<p class="cap">'+tot+' days worked and '+tab+' absence'+(tab===1?"":"s")+' recorded in '+y+'.</p>';
+}
+(function(){var tip=document.createElement("div");tip.className="tip";tip.hidden=true;document.body.appendChild(tip);
+  function show(t,e){if(t.closest(".slide")&&!t.closest(".slide.on")){hide();return}var p=t.getAttribute("data-tip").split("|");tip.innerHTML="<b>"+esc(p[0])+"</b>"+p.slice(1).map(function(l){return "<div>"+esc(l)+"</div>"}).join("");tip.hidden=false;
+    var w=tip.offsetWidth,h=tip.offsetHeight,x=Math.min(window.innerWidth-w-8,Math.max(8,e.clientX+12)),yy=e.clientY-h-12;if(yy<8)yy=e.clientY+16;tip.style.left=x+"px";tip.style.top=yy+"px";
+    document.querySelectorAll(".hit.on").forEach(function(n){n.classList.remove("on")});t.classList.add("on")}
+  function hide(){tip.hidden=true;document.querySelectorAll(".hit.on").forEach(function(n){n.classList.remove("on")})}
+  document.addEventListener("pointermove",function(e){var t=e.target.closest&&e.target.closest("[data-tip]");if(t)show(t,e);else if(!tip.hidden&&e.pointerType==="mouse")hide()});
+  document.addEventListener("pointerdown",function(e){var t=e.target.closest&&e.target.closest("[data-tip]");if(t)show(t,e);else hide()});
+  window.addEventListener("scroll",hide,{passive:true});})();
+function renderAll(skip){renderHero();renderYear();renderBand();renderCal();renderDay();renderSlip(skip);renderTrends();renderBook();if(CARS.ch)CARS.ch.layout(false)}
+
+/* ----- wiring ----- */
+function shift(dm){var y=S.view.y,m=S.view.m+dm;if(m<1){m=12;y--}if(m>12){m=1;y++}S.view={y:y,m:m};S.sel=null;renderAll()}
+function wire(){
+  CARS.ch=makeCar("carCh",880,function(i){growChart(i)});CARS.ch.setTabs(["Take-home","Running total","Overtime","Days worked"]);
+  CARS.bk=makeCar("carBk",1080,function(i){var s=CARS.bk.slides()[i];if(s&&s.getAttribute("data-y"))S.bookY=+s.getAttribute("data-y")});
+  renderPens();
+  $("mPrev").onclick=function(){shift(-1)};$("mNext").onclick=function(){shift(1)};
+  $("dClose").onclick=function(){S.sel=null;renderAll()};
+  $("dHrs").onchange=function(e){var s=S.sel;editDay(s.y,s.m,s.d,function(q){q.h=num(e.target.value)})};
+  $("dNote").onchange=function(e){var s=S.sel;editDay(s.y,s.m,s.d,function(q){q.note=e.target.value.trim()||null})};
+  ["c1","c2","otAmt"].forEach(function(id){var el=$(id);
+    el.onfocus=function(){var v=num(el.value);el.value=v==null?"":String(v);try{el.select()}catch(e){}};
+    el.onblur=function(){var v=num(el.value);el.value=v==null?"":peso(v)};
+    el.onchange=function(){var v=num(el.value);editMonth(function(x){x[id]=v})}});
+  $("status").onchange=function(e){editMonth(function(x){x.status=e.target.value})};
+  $("remarks").onchange=function(e){editMonth(function(x){x.remarks=e.target.value.trim()})};
+  ["ovDays","ovWk","ovRd"].forEach(function(id){$(id).onchange=function(){editMonth(function(x){var a=num($("ovDays").value),b=num($("ovWk").value),c=num($("ovRd").value);x.override=(a==null&&b==null&&c==null)?null:{days:a||0,wk:b||0,rd:c||0}})}});
+  $("fill").onclick=function(){var y=S.view.y,m=S.view.m,last=(y===TY&&m===TM)?TD:((y<TY||(y===TY&&m<TM))?dim(y,m):0);if(!last)return;
+    var x=ensure(y,m);for(var d=1;d<=last;d++){var wd=dow(y,m,d);if(wd>0&&wd<6&&!(x.days[d]&&x.days[d].a)){x.days[d]=Object.assign({},x.days[d]||{},{a:"w"});pushDay(y,m,d)}}renderAll()};
+}
+$("yPrev").onclick=function(){if(!$("days"))return;S.view={y:S.view.y-1,m:S.view.m};S.sel=null;renderAll();growChart()};
+$("yNext").onclick=function(){if(!$("days"))return;S.view={y:S.view.y+1,m:S.view.m};S.sel=null;renderAll();growChart()};
+
+var THEMES=["auto","light","dark"],TLBL={auto:"Auto",light:"Light",dark:"Dark"};
+function curTheme(){return document.documentElement.getAttribute("data-theme")||"auto"}
+function setTheme(t){if(t==="auto")document.documentElement.removeAttribute("data-theme");else document.documentElement.setAttribute("data-theme",t);
+  try{localStorage.setItem("dtr-theme",t)}catch(e){}renderThemeOpts();if($("days"))renderTrends()}
+function renderThemeOpts(){var c=curTheme();$("themeOpts").innerHTML=THEMES.map(function(t){return '<button type="button" data-t="'+t+'" aria-pressed="'+(t===c)+'">'+TLBL[t]+(t==="auto"?" (match device)":"")+'</button>'}).join("");
+  Array.prototype.forEach.call($("themeOpts").children,function(b){b.onclick=function(){setTheme(b.getAttribute("data-t"))}})}
+var draft=[];
+function rateRows(){$("rateRows").innerHTML=draft.map(function(r,i){return '<div class="rr fl"><label>From month<input type="month" data-i="'+i+'" data-f="from" value="'+r.from+'"></label><label>Daily rate ₱<input type="number" step="0.01" data-i="'+i+'" data-f="rate" value="'+r.rate+'"></label><button class="ib" type="button" data-del="'+i+'">Remove</button></div>'}).join("");
+  Array.prototype.forEach.call($("rateRows").querySelectorAll("input"),function(inp){inp.onchange=function(){var r=draft[+inp.getAttribute("data-i")];var f=inp.getAttribute("data-f");r[f]=f==="rate"?(num(inp.value)||0):inp.value}});
+  Array.prototype.forEach.call($("rateRows").querySelectorAll("[data-del]"),function(b){b.onclick=function(){draft.splice(+b.getAttribute("data-del"),1);rateRows()}})}
+$("openSettings").onclick=function(){renderThemeOpts();var ready=!!$("days");$("rateSec").hidden=!ready;$("dedSec").hidden=!ready;$("setSave").hidden=!ready;if(!ready){$("settings").showModal();return}draft=S.rates.map(function(r){return {from:r.from,rate:r.rate}});rateRows();
+  $("setFields").innerHTML=Object.keys(DEF).map(function(k){return '<label>'+SET_LABELS[k]+'<input type="number" step="any" id="set_'+k+'" value="'+S.settings[k]+'"></label>'}).join("");$("settings").showModal()};
+$("addRate").onclick=function(){draft.push({from:key(TY,TM),rate:rateFor(TY,TM)});rateRows()};
+$("setCancel").onclick=function(){$("settings").close()};
+$("setSave").onclick=function(){var ns={};Object.keys(DEF).forEach(function(k){var v=num($("set_"+k).value);ns[k]=v==null?S.settings[k]:v});
+  S.settings=ns;S.rates=draft.filter(function(r){return r.from&&r.rate>0});call("saveSettings",[S.settings,S.rates]);$("settings").close();renderAll()};
+
+if(!BE){$("app").innerHTML='<div class="loading">Open this through your Apps Script web app link.</div>';setSave("Not connected",true);return}
+BE.withSuccessHandler(load).withFailureHandler(function(e){$("app").innerHTML='<div class="loading">Couldn\'t read the Sheet: '+esc(e&&e.message||e)+'</div>';setSave("Error",true)}).getAll();
+})();
+</script>
+</body>
+</html>

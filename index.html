@@ -263,7 +263,7 @@
         setTok(t); ST = { hasPassword: true, valid: true }; hideGate(); flush();
       }, function (e) { b.disabled = false; b.textContent = lbl; er.textContent = errMsg(e); pw.select(); });
     };
-    if (pw) pw.addEventListener('input', function () { if (!setup && /^[0-9]{4}$/.test(pw.value) && f.requestSubmit) f.requestSubmit(); });
+
   }
   function hideGate() { document.documentElement.classList.remove('locked'); if (gateEl) { gateEl.remove(); gateEl = null; } }
 

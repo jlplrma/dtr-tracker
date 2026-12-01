@@ -513,3 +513,55 @@ html.scrolled .mast .mark .mk-short{max-width:60px;opacity:1}
 .mast .mark{display:flex;align-items:center}
 #gate .mark{display:flex;align-items:center}
 #gate .pin{font:600 28px/1 var(--sans);letter-spacing:.6em;text-align:center;padding:14px 0 14px .6em;max-width:220px}
+
+
+/* ===== v15: phone polish ===== */
+button,a,.d,.mini,summary{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.bnav{display:none}
+@media (max-width:600px){
+  /* header: keep name apart from the title */
+  .mast .mark>span:last-child{display:inline;margin:0 0 0 8px;font-size:15px}
+  html.scrolled .mast .mark>span:last-child{opacity:.75}
+  /* no auto-zoom when a field is tapped (iOS zooms anything under 16px) */
+  .fl input,.fl select,.opts input,dialog input,dialog select,#gate input{font-size:16px}
+  .opts input{padding:8px 2px}
+  /* tighter totals */
+  .band>div{padding:9px 0}
+  .band .s{font-size:12px}
+  /* bigger, steadier tap targets */
+  .opts button,.pen{padding:9px 14px}
+  .ib{padding:8px 14px}
+  /* salary log: two per row */
+  .recv .fl{grid-template-columns:1fr 1fr}
+  .recv .fl .full{grid-column:1/-1}
+  /* tab rows stay on one line and scroll sideways */
+  .ctabs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:0 calc(var(--gutter)*-1);padding:0 var(--gutter)}
+  .ctabs::-webkit-scrollbar{display:none}
+  .ctabs button{white-space:nowrap;flex:none}
+  .trends .th .hint,.book .bh .hint{font-size:12.5px}
+  /* passbook rows: 3 lines instead of 4 */
+  tr.m td:nth-child(5){grid-column:1;grid-row:2;font-size:14px;color:var(--ink)}
+  tr.m td:nth-child(6){grid-column:2;grid-row:2;text-align:right}
+  tr.m td:nth-child(4){grid-column:1/-1;grid-row:3;font-size:12.5px;color:var(--faint)}
+  tr.m td:nth-child(6)::before{content:"Diff "}
+  tr.m td.rem{grid-row:4}
+  /* day editor becomes a bottom sheet so the calendar stays in view */
+  #dayed:not([hidden]){position:fixed;left:0;right:0;bottom:0;z-index:60;margin:0;max-height:min(56vh,480px);overflow-y:auto;overscroll-behavior:contain;
+    background:var(--page);border-radius:22px 22px 0 0;padding:10px 18px calc(18px + env(safe-area-inset-bottom));box-shadow:0 -10px 40px rgba(0,0,0,.18);animation:sheetUp .28s cubic-bezier(.2,.7,.2,1)}
+  #dayed:not([hidden])::before{content:"";display:block;width:38px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 8px}
+  #dayed:not([hidden])>div:first-child{position:sticky;top:-10px;background:var(--page);z-index:1;padding:6px 0 4px}
+  body:has(#dayed:not([hidden])) .wrap{padding-bottom:58vh}
+  /* popups slide up from the bottom */
+  dialog[open]{margin:auto 0 0;width:100%;max-width:none;max-height:90vh;border-radius:22px 22px 0 0;border:0;padding:18px 18px calc(20px + env(safe-area-inset-bottom));animation:sheetUp .28s cubic-bezier(.2,.7,.2,1)}
+  /* bottom jump bar */
+  .bnav{display:flex;position:fixed;left:12px;right:12px;bottom:calc(10px + env(safe-area-inset-bottom));z-index:50;justify-content:space-around;gap:2px;padding:6px;border-radius:18px;
+    background:color-mix(in srgb,var(--page) 82%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 6px 24px rgba(0,0,0,.14),inset 0 0 0 1px var(--line)}
+  .bnav button{flex:1;display:grid;justify-items:center;gap:3px;border:0;background:none;color:var(--faint);font:500 11px/1 var(--sans);padding:6px 0;border-radius:12px;cursor:pointer}
+  .bnav button svg{width:21px;height:21px}
+  .bnav button.on{color:var(--ink);background:var(--card-2)}
+  body:has(#dayed:not([hidden])) .bnav,html.locked .bnav,body:has(dialog[open]) .bnav{display:none}
+  .sig{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+  .cal,.slip,.book,.trends{scroll-margin-top:78px}
+}
+@keyframes sheetUp{from{transform:translateY(40px);opacity:.4}}
+@media (prefers-reduced-motion:reduce){#dayed,dialog[open]{animation:none!important}}

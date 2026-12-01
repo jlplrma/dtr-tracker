@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>DTR · J. L. Padilla</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#faf9f5" media="(prefers-color-scheme: light)">
@@ -148,7 +148,7 @@
   </section>
 
   <section class="trends" aria-label="Charts">
-    <div class="th"><h2 id="trTitle"></h2><span class="hint" style="margin:0">Hover or tap a month for details</span></div>
+    <div class="th"><h2 id="trTitle"></h2><span class="hint" style="margin:0">Tap a month for details</span></div>
     <div class="car" id="carCh">
       <div class="ctabs" role="tablist" aria-label="Charts"></div>
       <div class="cview"><div class="ctrack">
@@ -358,7 +358,7 @@
   function footer() {
     var w = document.querySelector('.wrap'); if (!w || document.querySelector('.sig')) return; w = document.body;
     var f = document.createElement('footer'); f.className = 'sig';
-    f.innerHTML = '<div class="sig-in"><div><p class="sig-t">Developed by <b>JLP</b> and <span class="sig-claude">Claude</span></p><p class="sig-v">Version 14 · Updated 1 Dec 2026</p></div>' +
+    f.innerHTML = '<div class="sig-in"><div><p class="sig-t">Developed by <b>JLP</b> and <span class="sig-claude">Claude</span></p><p class="sig-v">Version 15 · Updated 1 Dec 2026</p></div>' +
       '<button type="button" class="sig-top">Back to top \u2191</button></div>';
     f.querySelector('.sig-top').onclick = function () { window.scrollTo({ top: 0, behavior: 'smooth' }); };
     w.appendChild(f);
@@ -856,6 +856,39 @@ $("setSave").onclick=function(){var ns={};Object.keys(DEF).forEach(function(k){v
 
 if(!BE){$("app").innerHTML='<div class="loading">Open this through your Apps Script web app link.</div>';setSave("Not connected",true);return}
 BE.withSuccessHandler(load).withFailureHandler(function(e){$("app").innerHTML='<div class="loading">Couldn\'t read the Sheet: '+esc(e&&e.message||e)+'</div>';setSave("Error",true)}).getAll();
+})();
+</script>
+
+<nav class="bnav" aria-label="Jump to section">
+  <button type="button" data-to=".cal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Calendar</button>
+  <button type="button" data-to=".slip"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M6 3.5h12v17l-3-2-3 2-3-2-3 2z"/><path d="M9 8.5h6M9 12h6"/></svg>Payslip</button>
+  <button type="button" data-to=".book"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 5.5c3-1.5 5.5-1.5 8 0 2.5-1.5 5-1.5 8 0v13c-3-1.5-5.5-1.5-8 0-2.5-1.5-5-1.5-8 0z"/><path d="M12 5.5v13"/></svg>Passbook</button>
+  <button type="button" data-to=".trends"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/></svg>Charts</button>
+</nav>
+<script>
+(function () {
+  var nav = document.querySelector('.bnav'), btns = [].slice.call(nav.querySelectorAll('button'));
+  btns.forEach(function (b) { b.onclick = function () { var t = document.querySelector('#app ' + b.dataset.to); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); }; });
+  var pend = false;
+  function mark() {
+    pend = false; var best = null, bestTop = -1e9;
+    btns.forEach(function (b) { var t = document.querySelector('#app ' + b.dataset.to); if (!t) return; var top = t.getBoundingClientRect().top; if (top < window.innerHeight * 0.45 && top > bestTop) { bestTop = top; best = b; } });
+    if (!best) best = btns[0];
+    btns.forEach(function (b) { b.classList.toggle('on', b === best); });
+  }
+  window.addEventListener('scroll', function () { if (!pend) { pend = true; requestAnimationFrame(mark); } }, { passive: true });
+  setTimeout(mark, 1500);
+
+  /* phones: when a day opens in the bottom sheet, slide that day up so it sits just above the sheet */
+  document.addEventListener('click', function (e) {
+    if (!e.target.closest || !e.target.closest('.days .d') || window.innerWidth > 600) return;
+    setTimeout(function () {
+      var sh = document.getElementById('dayed'), d = document.querySelector('.days .d.sel');
+      if (!sh || sh.hidden || !d) return;
+      var room = window.innerHeight - sh.getBoundingClientRect().height - 16, r = d.getBoundingClientRect();
+      if (r.bottom > room || r.top < 70) window.scrollBy({ top: r.bottom - room + 8, behavior: 'smooth' });
+    }, 80);
+  }, true);
 })();
 </script>
 </body>

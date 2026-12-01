@@ -563,5 +563,12 @@ button,a,.d,.mini,summary{-webkit-tap-highlight-color:transparent;touch-action:m
   .sig{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
   .cal,.slip,.book,.trends{scroll-margin-top:78px}
 }
+/* header + login title: logo centred, title and name share one text baseline */
+.mast .mark,#gate .mark{display:flex;align-items:baseline;gap:0}
+.mark .logo{align-self:center;vertical-align:0}
+.mast .mark>span:last-child,#gate .mark>span{margin-left:8px}
+/* login: full-width passcode box and button so nothing looks pushed to one side */
+#gate .pin{max-width:none;width:100%}
+#gate .gbtn{justify-self:stretch;padding:13px 20px;font-size:16px}
 @keyframes sheetUp{from{transform:translateY(40px);opacity:.4}}
 @media (prefers-reduced-motion:reduce){#dayed,dialog[open]{animation:none!important}}

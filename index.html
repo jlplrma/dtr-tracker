@@ -110,10 +110,7 @@
 
     <section class="slip" aria-label="Payslip">
       <div class="hd"><div><b id="sTitle"></b><span id="sSub"></span></div><div class="stamp none" id="stamp"></div></div>
-      <div class="cols">
-        <div><div class="ch">Earnings</div><div id="earn"></div></div>
-        <div><div class="ch">Deductions</div><div id="ded"></div></div>
-      </div>
+      <div class="nets" id="nets"></div>
       <div class="net"><span class="k">Net pay<small>Take-home after deductions</small></span><span class="v" id="net"></span></div>
       <button type="button" class="whylink" data-why="month">See breakdown</button>
       <div id="memo" class="memo"></div>
@@ -163,19 +160,21 @@
 </template>
 
 <dialog id="explain" aria-labelledby="exTitle">
-  <h2 id="exTitle"></h2>
-  <div id="exBody"></div>
-  <div style="display:flex;justify-content:flex-end;margin-top:16px"><button class="ib" type="button" onclick="this.closest('dialog').close()">Close</button></div>
+  <h2 class="dhd" id="exTitle"></h2>
+  <div class="dbody" id="exBody"></div>
+  <div class="dft"><button class="ib" type="button" onclick="this.closest('dialog').close()">Close</button></div>
 </dialog>
 
 <dialog id="settings">
-  <h2>Settings</h2>
-  <div class="setsec"><div class="sethd">Appearance</div><div class="opts" id="themeOpts"></div></div>
-  <div class="setsec" id="rateSec"><div class="sethd">Daily rate</div>
-  <div id="rateRows"></div>
-  <button class="ib" id="addRate" type="button" style="margin:4px 0 0">Add rate change</button></div>
-  <div class="setsec" id="dedSec"><div class="sethd">Deductions &amp; overtime rules</div><div class="fl" id="setFields"></div></div>
-  <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:16px">
+  <h2 class="dhd">Settings</h2>
+  <div class="dbody" id="setBody">
+    <div class="setsec"><div class="sethd">Appearance</div><div class="opts" id="themeOpts"></div></div>
+    <div class="setsec" id="rateSec"><div class="sethd">Daily rate</div>
+    <div id="rateRows"></div>
+    <button class="ib" id="addRate" type="button" style="margin:4px 0 0">Add rate change</button></div>
+    <div class="setsec" id="dedSec"><div class="sethd">Deductions &amp; overtime rules</div><div class="fl" id="setFields"></div></div>
+  </div>
+  <div class="dft">
     <button class="ib" id="setCancel" type="button">Close</button>
     <button class="ib pri" id="setSave" type="button">Save</button>
   </div>
@@ -270,9 +269,9 @@
   /* ----- Settings > Login section ----- */
   function loginSection(dlg) {
     if (!raw || dlg.querySelector('#secSec')) return;
-    var foot = dlg.querySelector('#setCancel'); foot = foot && foot.parentNode; if (!foot) return;
+    var body = dlg.querySelector('#setBody'); if (!body) return;
     var sec = document.createElement('div'); sec.className = 'setsec'; sec.id = 'secSec';
-    foot.parentNode.insertBefore(sec, foot);
+    body.appendChild(sec);
     function draw() {
       var has = ST && ST.hasPassword;
       sec.innerHTML = '<div class="sethd">Login</div>' + (has ?
@@ -308,18 +307,6 @@
       };
     }
     if (ST) draw(); else refreshState(draw);
-  }
-
-  /* ----- close button at the top of every popup ----- */
-  function addX(dlg) {
-    if (dlg.querySelector(':scope > .xclose')) return;
-    var b = document.createElement('button'); b.type = 'button'; b.className = 'xclose'; b.setAttribute('aria-label', 'Close'); b.title = 'Close';
-    b.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3.5 3.5l9 9m0-9l-9 9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
-    b.onclick = function () {
-      var btns = [].slice.call(dlg.querySelectorAll('button')).filter(function (x) { return x !== b && /^(close|cancel)$/i.test(x.textContent.trim()); });
-      if (btns.length) btns[btns.length - 1].click(); else dlg.close();
-    };
-    dlg.insertBefore(b, dlg.firstChild);
   }
 
   /* ----- marking tools collapse into one button ----- */
@@ -358,7 +345,7 @@
   function footer() {
     var w = document.querySelector('.wrap'); if (!w || document.querySelector('.sig')) return; w = document.body;
     var f = document.createElement('footer'); f.className = 'sig';
-    f.innerHTML = '<div class="sig-in"><div><p class="sig-t">Developed by <b>JLP</b> and <span class="sig-claude">Claude</span></p><p class="sig-v">Version 15 · Updated 1 Dec 2026</p></div>' +
+    f.innerHTML = '<div class="sig-in"><div><p class="sig-t">Developed by <b>JLP</b> and <span class="sig-claude">Claude</span></p><p class="sig-v">Version 16 · Updated 6 Dec 2026</p></div>' +
       '<button type="button" class="sig-top">Back to top \u2191</button></div>';
     f.querySelector('.sig-top').onclick = function () { window.scrollTo({ top: 0, behavior: 'smooth' }); };
     w.appendChild(f);
@@ -402,7 +389,6 @@
   }
 
   function tick() {
-    ['explain', 'settings'].forEach(function (id) { var d = document.getElementById(id); if (d) addX(d); });
     var s = document.getElementById('settings'); if (s && s.open) loginSection(s);
     pens(); netFmt(); footer(); yearBar(); setCol(); arrows();
   }
@@ -502,9 +488,9 @@ function calc(x){
     else if(netOT>0&&x.otAmt==null)status="Paid w/o OT";
     else status="Fully Paid";
   }
-  var otGot=x.otAmt!=null?x.otAmt:(status==="Fully Paid"?netOT:0), received=act+otGot, owe=0, oweEst=false;
-  if(status==="Unpaid")owe=exp;else if(status==="Half Cut-off"){if(hasPay)owe=Math.max(0,exp-act-otGot);else{owe=netBasic*(c.days?c.days2/c.days:0.5)+Math.max(0,netOT-otGot);oweEst=true}}else if(status==="Paid w/o OT")owe=Math.max(0,netOT-otGot);
-  return {rate:rate,c:c,gross:gross,ewt:ewt,pag:pag,netBasic:netBasic,otHrs:otHrs,hrsCapped:hrsCapped,cap:cap,pesoCapped:pesoCapped,grossOT:grossOT,otTax:otTax,netOT:netOT,exp:exp,act:act,hasPay:hasPay,diff:hasPay?act-netBasic:null,status:status,received:received,owe:owe,oweEst:oweEst};
+  var otGot=x.otAmt!=null?x.otAmt:(status==="Fully Paid"?netOT:0), received=act+otGot, owe=0, oweEst=false, oweOT=0;
+  if(status==="Unpaid"){owe=exp;oweOT=netOT}else if(status==="Half Cut-off"){if(hasPay)owe=Math.max(0,exp-act-otGot);else{owe=netBasic*(c.days?c.days2/c.days:0.5)+Math.max(0,netOT-otGot);oweEst=true}oweOT=Math.max(0,netOT-otGot)}else if(status==="Paid w/o OT"){owe=Math.max(0,netOT-otGot);oweOT=owe}
+  return {otGot:otGot,oweOT:oweOT,rate:rate,c:c,gross:gross,ewt:ewt,pag:pag,netBasic:netBasic,otHrs:otHrs,hrsCapped:hrsCapped,cap:cap,pesoCapped:pesoCapped,grossOT:grossOT,otTax:otTax,netOT:netOT,exp:exp,act:act,hasPay:hasPay,diff:hasPay?act-netBasic:null,status:status,received:received,owe:owe,oweEst:oweEst};
 }
 window.__calc=function(k){var p=k.split("-");return calc(mo(+p[0],+p[1]))};
 
@@ -585,8 +571,7 @@ function renderSlip(skip){
   $("sTitle").textContent="Payslip · "+MONTHS[m-1]+" "+y;
   $("sSub").textContent="Estimate · "+c.days+" day"+(c.days===1?"":"s")+" at "+peso(r.rate)+"/day"+(c.src==="totals"?" (from totals)":"");
   var sp=$("stamp");sp.textContent=r.status;sp.className="stamp "+stampCls(r.status);
-  $("earn").innerHTML=ln("Basic",peso(r.gross))+ln("Overtime"+(r.pesoCapped?"*":""),peso(r.grossOT))+ln("Overtime hrs",Math.round(c.wkH*10)/10+" + "+Math.round(c.rdH*10)/10,"sub");
-  $("ded").innerHTML=ln("EWT (~"+st.ewt+"%)",peso(r.ewt))+ln("EWT (~"+st.otTax+"%)",peso(r.otTax))+ln("HDMF",peso(r.pag));
+  $("nets").innerHTML='<div class="nt"><span class="nl">Net basic</span><span class="nv">'+peso(r.netBasic)+'</span></div><div class="nt"><span class="nl">Net overtime'+(r.pesoCapped?"*":"")+'</span><span class="nv">'+peso(r.netOT)+'</span></div>';
   $("net").textContent=peso(r.exp);
   var memo=[];
   if(r.pesoCapped)memo.push("* OT hit the cap of "+peso(r.cap)+" gross ("+st.capPct+"% of "+st.capDays+" days). Extra OT this month isn't paid.");
@@ -625,9 +610,9 @@ function renderBook(){
   var recs=records().reverse(),years=[];recs.forEach(function(o){if(years.indexOf(o.x.y)<0)years.push(o.x.y)});
   var h=years.map(function(y){var rs=recs.filter(function(o){return o.x.y===y}),rec=rs.reduce(function(a,o){return a+o.r.received},0),ex=rs.reduce(function(a,o){return a+o.r.exp},0),ow=rs.reduce(function(a,o){return a+o.r.owe},0);
     var t='<div class="slide bookcard" data-y="'+y+'"><div class="kick">Fiscal year</div><div class="bkhd"><b>'+y+'</b><span>'+rs.length+' month'+(rs.length===1?'':'s')+' on record</span></div>'+
-      '<div class="scroll"><table><thead><tr><th class="l">Month</th><th>Days</th><th>Overtime days</th><th>Expected net</th><th>Basic received</th><th>Diff (basic)</th><th class="l">Status</th><th class="l">Remarks</th></tr></thead><tbody>';
+      '<div class="scroll"><table><thead><tr><th class="l">Month</th><th>Days</th><th>Overtime days</th><th>Expected Basic Net</th><th>Expected OT Net</th><th>Basic Received</th><th>OT Received</th><th>Total Net Salary</th><th>Diff (basic)</th><th class="l">Status</th><th class="l">Remarks</th></tr></thead><tbody>';
     rs.forEach(function(o){var x=o.x,r=o.r,stc=stampCls(r.status);
-      t+='<tr class="m" tabindex="0" data-k="'+x.y+"-"+x.m+'"><td class="l">'+MONTHS[x.m-1].slice(0,3)+'</td><td>'+r.c.days+'</td><td>'+(Math.round(r.c.wkD*10)/10)+(r.c.rdD?" + "+(Math.round(r.c.rdD*10)/10):"")+'</td><td>'+peso(r.exp)+'</td><td>'+(r.hasPay?peso(r.act):"—")+'</td><td class="'+(r.diff==null?"":r.diff<-1?"neg":r.diff>1?"pos":"")+'">'+(r.diff==null?"—":peso(r.diff))+'</td><td class="l st '+stc+'">'+esc(r.status||"—")+'</td><td class="l rem">'+esc(x.remarks||"")+'</td></tr>'});
+      t+='<tr class="m" tabindex="0" data-k="'+x.y+"-"+x.m+'"><td class="l">'+MONTHS[x.m-1].slice(0,3)+'</td><td>'+r.c.days+'</td><td>'+(Math.round(r.c.wkD*10)/10)+(r.c.rdD?" + "+(Math.round(r.c.rdD*10)/10):"")+'</td><td>'+peso(r.netBasic)+'</td><td>'+(r.netOT>0?peso(r.netOT):"—")+'</td><td>'+(r.hasPay?peso(r.act):"—")+'</td><td>'+(r.otGot>0?peso(r.otGot):"—")+'</td><td class="tot">'+peso(r.exp)+'</td><td class="'+(r.diff==null?"":r.diff<-1?"neg":r.diff>1?"pos":"")+'">'+(r.diff==null?"—":peso(r.diff))+'</td><td class="l st '+stc+'">'+esc(r.status||"—")+'</td><td class="l rem">'+esc(x.remarks||"")+'</td></tr>'});
     t+='</tbody></table></div><div class="bkfoot"><div><span>Received</span><b>'+peso(rec)+'</b></div><div><span>Expected</span><b>'+peso(ex)+'</b></div><div><span>Pending</span><b>'+peso(ow)+'</b></div></div></div>';return t}).join("");
   $("bookTrack").innerHTML=h||'<div class="slide bookcard"><p class="cap">No records yet.</p></div>';
   Array.prototype.forEach.call($("bookTrack").querySelectorAll("tr.m"),function(tr){var go=function(){var p=tr.getAttribute("data-k").split("-");S.view={y:+p[0],m:+p[1]};S.sel=null;renderAll();window.scrollTo(0,0)};tr.onclick=go;tr.onkeydown=function(e){if(e.key==="Enter")go()}});
@@ -690,8 +675,10 @@ function explainAll(kind){
   var recs=records(),h="",tot=0,n=0,y=S.view.y;
   if(kind==="owe"){var list=recs.filter(function(o){return o.r.owe>0.5});
     if(!list.length)return exNote("Every month with records is fully paid, so nothing is owed.");
-    h+=exNote("Every month that isn't fully paid, and what's left on it. Tap a month in the calendar strip to see its own breakdown.");
-    list.forEach(function(o){tot+=o.r.owe;h+=exRow(MONTHS[o.x.m-1]+" "+o.x.y,o.r.status+(o.r.oweEst?", estimated":""),peso(o.r.owe))});
+    h+=exNote("Every month that isn't fully paid, and what's left on it. Each amount is net of tax and includes any unpaid overtime (OT). Tap a month in the calendar strip to see its own breakdown.");
+    list.forEach(function(o){var r=o.r,ot=r.oweOT>0.5,lbl=r.status+(ot&&r.status!=="Paid w/o OT"?" and OT":"")+(r.oweEst?", estimated":"");
+      if(ot&&r.status!=="Paid w/o OT")lbl+="<br>basic "+peso(Math.max(0,r.owe-r.oweOT))+" + OT "+peso(r.oweOT);
+      tot+=r.owe;h+=exRow(MONTHS[o.x.m-1]+" "+o.x.y,lbl,peso(r.owe))});
     return h+exRow("Total pending",list.length+" month"+(list.length===1?"":"s"),peso(tot),"total")}
   if(kind==="yr"){var l2=recs.filter(function(o){return o.x.y===y&&o.r.received>0});
     if(!l2.length)return exNote("No payouts recorded in "+y+" yet.");
@@ -818,7 +805,7 @@ function renderAll(skip){renderHero();renderYear();renderBand();renderCal();rend
 function shift(dm){var y=S.view.y,m=S.view.m+dm;if(m<1){m=12;y--}if(m>12){m=1;y++}S.view={y:y,m:m};S.sel=null;renderAll()}
 function wire(){
   CARS.ch=makeCar("carCh",880,function(i){growChart(i)});CARS.ch.setTabs(["Take-home","Running total","Overtime","Days worked"]);
-  CARS.bk=makeCar("carBk",1080,function(i){var s=CARS.bk.slides()[i];if(s&&s.getAttribute("data-y"))S.bookY=+s.getAttribute("data-y")});
+  CARS.bk=makeCar("carBk",1320,function(i){var s=CARS.bk.slides()[i];if(s&&s.getAttribute("data-y"))S.bookY=+s.getAttribute("data-y")});
   renderPens();
   $("mPrev").onclick=function(){shift(-1)};$("mNext").onclick=function(){shift(1)};
   $("dClose").onclick=function(){S.sel=null;renderAll()};

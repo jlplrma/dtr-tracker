@@ -125,13 +125,6 @@
           <label class="full">Remarks<input id="remarks" type="text"></label>
         </div>
         <div id="recvLines" style="margin-top:10px"></div>
-        <details><summary>Old month with no daily marks? Enter totals</summary>
-          <div class="fl" style="margin-top:8px">
-            <label>Days worked<input id="ovDays" type="number" step="0.5" min="0"></label>
-            <label>Weekday OT days<input id="ovWk" type="number" step="0.5" min="0"></label>
-            <label>Sat / holiday OT days<input id="ovRd" type="number" step="0.5" min="0"></label>
-          </div>
-        </details>
       </div>
     </section>
   </div>
@@ -345,7 +338,7 @@
   function footer() {
     var w = document.querySelector('.wrap'); if (!w || document.querySelector('.sig')) return; w = document.body;
     var f = document.createElement('footer'); f.className = 'sig';
-    f.innerHTML = '<div class="sig-in"><div><p class="sig-t">Developed by <b>JLP</b> and <span class="sig-claude">Claude</span></p><p class="sig-v">Version 16 · Updated 6 Dec 2026</p></div>' +
+    f.innerHTML = '<div class="sig-in"><div><p class="sig-t">Developed by <b>JLP</b> and <span class="sig-claude">Claude</span></p><p class="sig-v">Version 17 · Updated 6 Dec 2026</p></div>' +
       '<button type="button" class="sig-top">Back to top \u2191</button></div>';
     f.querySelector('.sig-top').onclick = function () { window.scrollTo({ top: 0, behavior: 'smooth' }); };
     w.appendChild(f);
@@ -390,7 +383,7 @@
 
   function tick() {
     var s = document.getElementById('settings'); if (s && s.open) loginSection(s);
-    pens(); netFmt(); footer(); yearBar(); setCol(); arrows();
+    pens(); netFmt(); footer(); yearBar(); setCol(); arrows(); if (window.__syncH) window.__syncH();
   }
   /* ----- frozen top bar: "Daily Time Record" shrinks to "DTR" once you scroll ----- */
   function onScroll() { document.documentElement.classList.toggle('scrolled', (window.scrollY || document.documentElement.scrollTop) > 60); }
@@ -571,7 +564,7 @@ function renderSlip(skip){
   $("sTitle").textContent="Payslip · "+MONTHS[m-1]+" "+y;
   $("sSub").textContent="Estimate · "+c.days+" day"+(c.days===1?"":"s")+" at "+peso(r.rate)+"/day"+(c.src==="totals"?" (from totals)":"");
   var sp=$("stamp");sp.textContent=r.status;sp.className="stamp "+stampCls(r.status);
-  $("nets").innerHTML='<div class="nt"><span class="nl">Net basic</span><span class="nv">'+peso(r.netBasic)+'</span></div><div class="nt"><span class="nl">Net overtime'+(r.pesoCapped?"*":"")+'</span><span class="nv">'+peso(r.netOT)+'</span></div>';
+  $("nets").innerHTML='<div class="ntile"><span class="nl">Net basic</span><span class="nv">'+peso(r.netBasic)+'</span></div><div class="ntile"><span class="nl">Net overtime'+(r.pesoCapped?"*":"")+'</span><span class="nv">'+peso(r.netOT)+'</span></div>';
   $("net").textContent=peso(r.exp);
   var memo=[];
   if(r.pesoCapped)memo.push("* OT hit the cap of "+peso(r.cap)+" gross ("+st.capPct+"% of "+st.capDays+" days). Extra OT this month isn't paid.");
@@ -580,7 +573,7 @@ function renderSlip(skip){
     for(var d=TD+1;d<=dim(y,m);d++){var wd=dow(y,m,d);if(wd>0&&wd<6&&!(x.days[d]&&x.days[d].a)){rem++;proj.days[d]=Object.assign({},proj.days[d]||{},{a:"w"})}}
     if(rem)memo.push("Work the "+rem+" remaining open weekdays and this becomes about "+peso(calc(proj).exp)+".")}
   $("memo").innerHTML=memo.map(esc).join("<br>");
-  if(!skip){sv("c1",x.c1);sv("c2",x.c2);sv("otAmt",x.otAmt);$("status").value=x.status||"";sv("remarks",x.remarks);var o=x.override||{};sv("ovDays",o.days);sv("ovWk",o.wk);sv("ovRd",o.rd)}
+  if(!skip){sv("c1",x.c1);sv("c2",x.c2);sv("otAmt",x.otAmt);$("status").value=x.status||"";sv("remarks",x.remarks)}
   $("recvLines").innerHTML=ln("Basic received",r.hasPay?peso(r.act):"—")+(function(){return ""})(r.diff==null?"—":'<span class="'+(r.diff<-1?"neg":r.diff>1?"pos":"")+'">'+peso(r.diff)+'</span>')+ln("Pending"+(r.oweEst?" (est.)":""),peso(r.owe));
 }
 function records(){return Object.keys(S.months).sort().map(function(k){var x=S.months[k];return {x:x,r:calc(x)}}).filter(function(o){return o.r.c.days>0||o.r.hasPay||o.r.otHrs>0||o.x.status})}
@@ -719,13 +712,13 @@ function motionInit(){
 }
 /* ----- carousels ----- */
 var CARS={};
-function makeCar(id,max,onGo){var root=$(id),c={i:0,max:max,tabs:root.querySelector(".ctabs"),view:root.querySelector(".cview"),track:root.querySelector(".ctrack")};
+function makeCar(id,max,onGo,full){var root=$(id),c={i:0,max:max,tabs:root.querySelector(".ctabs"),view:root.querySelector(".cview"),track:root.querySelector(".ctrack")};
   c.slides=function(){return Array.prototype.slice.call(c.track.children)};
   c.setTabs=function(labels){c.tabs.innerHTML=labels.map(function(l,i){return '<button type="button" role="tab" data-i="'+i+'" aria-selected="'+(i===c.i)+'" tabindex="'+(i===c.i?0:-1)+'">'+esc(l)+'</button>'}).join("");
     Array.prototype.forEach.call(c.tabs.children,function(b){b.onclick=function(){c.go(+b.getAttribute("data-i"))}})};
   c.go=function(i,anim){var n=c.slides().length;if(!n)return;c.i=Math.max(0,Math.min(n-1,i));c.layout(anim!==false);if(onGo)onGo(c.i)};
   c.layout=function(anim){var ss=c.slides(),vw=c.view.clientWidth;if(!vw||!ss.length)return;if(c.i>ss.length-1)c.i=ss.length-1;
-    var sw=Math.min(c.max,vw<640?vw*0.82:vw*0.76),gap=vw<640?10:28;
+    var sw=full?(c.view.parentNode.clientWidth||vw):Math.min(c.max,vw<640?vw*0.82:vw*0.76),gap=vw<640?10:28;
     ss.forEach(function(s,k){s.style.width=sw+"px";s.classList.toggle("on",k===c.i);s.setAttribute("aria-hidden",k===c.i?"false":"true")});
     c.track.style.gap=gap+"px";c.track.classList.toggle("still",!anim);
     c.track.style.transform="translateX("+((vw-sw)/2-c.i*(sw+gap))+"px)";
@@ -799,13 +792,20 @@ function renderTrends(){
   document.addEventListener("pointermove",function(e){var t=e.target.closest&&e.target.closest("[data-tip]");if(t)show(t,e);else if(!tip.hidden&&e.pointerType==="mouse")hide()});
   document.addEventListener("pointerdown",function(e){var t=e.target.closest&&e.target.closest("[data-tip]");if(t)show(t,e);else hide()});
   window.addEventListener("scroll",hide,{passive:true});})();
-function renderAll(skip){renderHero();renderYear();renderBand();renderCal();renderDay();renderSlip(skip);renderTrends();renderBook();if(CARS.ch)CARS.ch.layout(false)}
+function syncH(){var cal=document.querySelector(".cal"),slip=document.querySelector(".slip");if(!cal||!slip)return;
+  cal.style.minHeight=slip.style.minHeight="";
+  if(window.innerWidth<=960)return;
+  var de=$("dayed"),extra=0;if(de&&!de.hidden)extra=de.offsetHeight+(parseFloat(getComputedStyle(de).marginTop)||0);
+  var H=Math.max(cal.offsetHeight-extra,slip.offsetHeight);
+  slip.style.minHeight=H+"px";cal.style.minHeight=(H+extra)+"px"}
+function renderAll(skip){renderHero();renderYear();renderBand();renderCal();renderDay();renderSlip(skip);renderTrends();renderBook();if(CARS.ch)CARS.ch.layout(false);syncH()}
+window.__syncH=syncH;window.addEventListener("resize",function(){syncH()});if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){syncH()});
 
 /* ----- wiring ----- */
 function shift(dm){var y=S.view.y,m=S.view.m+dm;if(m<1){m=12;y--}if(m>12){m=1;y++}S.view={y:y,m:m};S.sel=null;renderAll()}
 function wire(){
   CARS.ch=makeCar("carCh",880,function(i){growChart(i)});CARS.ch.setTabs(["Take-home","Running total","Overtime","Days worked"]);
-  CARS.bk=makeCar("carBk",1320,function(i){var s=CARS.bk.slides()[i];if(s&&s.getAttribute("data-y"))S.bookY=+s.getAttribute("data-y")});
+  CARS.bk=makeCar("carBk",1320,function(i){var s=CARS.bk.slides()[i];if(s&&s.getAttribute("data-y"))S.bookY=+s.getAttribute("data-y")},true);
   renderPens();
   $("mPrev").onclick=function(){shift(-1)};$("mNext").onclick=function(){shift(1)};
   $("dClose").onclick=function(){S.sel=null;renderAll()};
@@ -817,7 +817,6 @@ function wire(){
     el.onchange=function(){var v=num(el.value);editMonth(function(x){x[id]=v})}});
   $("status").onchange=function(e){editMonth(function(x){x.status=e.target.value})};
   $("remarks").onchange=function(e){editMonth(function(x){x.remarks=e.target.value.trim()})};
-  ["ovDays","ovWk","ovRd"].forEach(function(id){$(id).onchange=function(){editMonth(function(x){var a=num($("ovDays").value),b=num($("ovWk").value),c=num($("ovRd").value);x.override=(a==null&&b==null&&c==null)?null:{days:a||0,wk:b||0,rd:c||0}})}});
   $("fill").onclick=function(){var y=S.view.y,m=S.view.m,last=(y===TY&&m===TM)?TD:((y<TY||(y===TY&&m<TM))?dim(y,m):0);if(!last)return;
     var x=ensure(y,m);for(var d=1;d<=last;d++){var wd=dow(y,m,d);if(wd>0&&wd<6&&!(x.days[d]&&x.days[d].a)){x.days[d]=Object.assign({},x.days[d]||{},{a:"w"});pushDay(y,m,d)}}renderAll()};
 }

@@ -572,13 +572,14 @@ button,a,.d,.mini,summary{-webkit-tap-highlight-color:transparent;touch-action:m
 
 /* payslip: net basic and net overtime, same height as the calendar */
 .nets{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
-.nt{display:grid;gap:6px;background:var(--page);border-radius:12px;padding:12px 14px;min-width:0}
+.ntile{display:grid;gap:6px;background:var(--page);border-radius:12px;padding:12px 14px;min-width:0}
 .nl{font:400 13px/1.2 var(--sans);color:var(--faint)}
 .nv{font:600 clamp(17px,1.5vw,20px)/1.1 var(--sans);font-variant-numeric:tabular-nums;white-space:nowrap}
 @media (min-width:961px){
-  .main{align-items:stretch}
+  .main{align-items:start}
   .slip{display:flex;flex-direction:column}
   .slip>.recv{margin-top:auto;padding-top:8px}
+  .slip>.whylink{align-self:flex-start}
 }
 
 /* popups: frozen title on top, frozen buttons at the bottom, only the middle scrolls */
